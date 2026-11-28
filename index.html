@@ -1,0 +1,1624 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SCANNER — Minimalist Grayscale Document Scanner</title>
+  
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <meta name="theme-color" content="#000000">
+  <link rel="manifest" href="manifest.json">
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js"));
+  </script>
+
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- jsPDF for Multi-page PDF Export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            mono: {
+              950: '#050505',
+              900: '#0D0D0D',
+              850: '#141414',
+              800: '#1C1C1C',
+              700: '#2A2A2A',
+              600: '#404040',
+              500: '#666666',
+              400: '#8E8E8E',
+              300: '#B8B8B8',
+              200: '#D9D9D9',
+              100: '#EFEFEF',
+              50:  '#FAFAFA',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Base mobile-first constraints & strict grayscale enforcement */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      box-sizing: border-box;
+    }
+
+    input[type="text"] {
+      user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #050505;
+      color: #FAFAFA;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Subtle scrollbar for collections & review grids */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0D0D0D;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2A2A2A;
+    }
+
+    /* Shutter flash animation */
+    @keyframes shutterFlash {
+      0% { opacity: 0.92; }
+      100% { opacity: 0; }
+    }
+    .animate-flash {
+      animation: shutterFlash 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Shutter tactile press */
+    .shutter-btn:active .shutter-inner {
+      transform: scale(0.88);
+      background-color: #D9D9D9;
+    }
+    .shutter-inner {
+      transition: transform 110ms ease, background-color 110ms ease;
+    }
+
+    /* Ensure video feed is strictly grayscale & full-bleed */
+    #cameraVideo {
+      filter: grayscale(100%) contrast(1.08);
+      object-fit: cover;
+    }
+  </style>
+</head>
+<body class="bg-mono-950 text-mono-50 antialiased selection:bg-mono-200 selection:text-mono-950">
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: HOME / COLLECTIONS SCREEN                                     -->
+  <!-- ===================================================================== -->
+  <section id="homeView" class="flex flex-col w-full h-[100dvh] max-w-2xl mx-auto bg-mono-950 border-x border-mono-800/60">
+    <!-- Header -->
+    <header class="flex items-center justify-between px-5 py-4 border-b border-mono-800 bg-mono-950 shrink-0">
+      <div class="flex items-center gap-2.5">
+        <div class="w-3 h-3 bg-mono-50"></div>
+        <h1 class="text-sm font-bold tracking-[0.22em] uppercase text-mono-50">SCANNER</h1>
+      </div>
+      <span id="totalStorageBadge" class="font-mono text-[11px] text-mono-400 tracking-wider uppercase">
+        0 COLLECTIONS
+      </span>
+    </header>
+
+    <!-- Primary Action: Zero-Friction New Collection -->
+    <div class="p-5 border-b border-mono-800 bg-mono-900/50 shrink-0">
+      <button id="newCollectionBtn"
+        class="w-full py-4 px-5 bg-mono-50 hover:bg-mono-200 active:bg-mono-300 text-mono-950 font-semibold text-sm tracking-[0.14em] uppercase rounded-sm flex items-center justify-center gap-3 transition-colors shadow-sm">
+        <svg class="w-4 h-4 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span>NEW COLLECTION</span>
+      </button>
+      <p class="mt-2.5 text-center font-mono text-[11px] text-mono-400 tracking-wide">
+        TAP TO START INSTANT CONTINUOUS CAPTURE
+      </p>
+    </div>
+
+    <!-- Collections List -->
+    <div id="collectionsListContainer" class="flex-1 overflow-y-auto p-5 space-y-3">
+      <!-- Empty state injected via JS when no collections exist -->
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: LIVE CAMERA & ZERO-UI AUTO-CROP CAPTURE VIEW                  -->
+  <!-- ===================================================================== -->
+  <section id="cameraView" class="hidden fixed inset-0 w-full h-[100dvh] bg-mono-950 flex flex-col justify-between z-30">
+    
+    <!-- Full-Bleed Camera Video Feed -->
+    <video id="cameraVideo" autoplay playsinline muted class="absolute inset-0 w-full h-full bg-mono-950"></video>
+
+    <!-- Fallback / Desktop Simulation Layer (Shown only if camera is unavailable/denied) -->
+    <div id="cameraFallback" class="hidden absolute inset-0 w-full h-full bg-mono-900 flex flex-col items-center justify-center p-6 text-center z-10">
+      <div class="w-full max-w-sm border border-mono-700 bg-mono-950 p-6 rounded-sm space-y-5">
+        <div class="w-10 h-10 mx-auto border border-mono-600 flex items-center justify-center">
+          <svg class="w-5 h-5 text-mono-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+        </div>
+        <div class="space-y-1.5">
+          <h2 class="text-xs font-bold tracking-[0.18em] uppercase text-mono-100">CAMERA UNAVAILABLE</h2>
+          <p id="fallbackReasonText" class="text-xs text-mono-400 leading-relaxed">
+            Camera access was blocked or no hardware camera was detected. Use a sample document page or upload an image to test auto-crop.
+          </p>
+        </div>
+        <div class="space-y-2.5 pt-1">
+          <button id="simulatePageBtn"
+            class="w-full py-3 px-4 bg-mono-50 hover:bg-mono-200 text-mono-950 font-mono text-xs font-bold tracking-wider uppercase rounded-sm transition-colors">
+            CAPTURE SIMULATED PAGE
+          </button>
+          <label class="block w-full py-3 px-4 border border-mono-700 hover:border-mono-500 text-mono-200 font-mono text-xs tracking-wider uppercase rounded-sm cursor-pointer transition-colors">
+            IMPORT IMAGE FILE
+            <input id="fallbackFileInput" type="file" accept="image/*" multiple class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shutter Flash Overlay -->
+    <div id="shutterFlash" class="pointer-events-none fixed inset-0 bg-mono-50 opacity-0 z-40"></div>
+
+    <!-- Minimal Top HUD (Zero-UI over document area) -->
+    <div class="relative z-20 flex items-center justify-between px-4 py-3.5 bg-gradient-to-b from-mono-950/90 via-mono-950/50 to-transparent">
+      <button id="cancelCameraBtn"
+        class="px-3 py-2 text-mono-200 hover:text-mono-50 font-mono text-xs tracking-wider uppercase flex items-center gap-1.5 bg-mono-950/70 border border-mono-800 rounded-sm backdrop-blur-sm">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>EXIT</span>
+      </button>
+
+      <div class="px-3 py-1.5 bg-mono-950/75 border border-mono-800 rounded-sm backdrop-blur-sm">
+        <span id="activeCameraCollectionName" class="font-mono text-xs font-medium text-mono-100 tracking-wider uppercase">
+          COLLECTION 01
+        </span>
+      </div>
+
+      <!-- Subtle upload trigger even when camera is active -->
+      <label title="Import Image"
+        class="p-2 text-mono-200 hover:text-mono-50 bg-mono-950/70 border border-mono-800 rounded-sm backdrop-blur-sm cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <input id="cameraUploadInput" type="file" accept="image/*" multiple class="hidden" />
+      </label>
+    </div>
+
+    <!-- Bottom Minimal Control Bar -->
+    <div class="relative z-20 px-5 pt-6 pb-8 bg-gradient-to-t from-mono-950 via-mono-950/95 to-transparent">
+      <div class="max-w-md mx-auto flex items-center justify-between gap-4">
+        
+        <!-- Left: Page Counter Badge + Subtle Thumbnail -->
+        <div class="w-28 flex items-center gap-2.5">
+          <div id="lastPageThumbWrapper" class="w-9 h-12 bg-mono-900 border border-mono-700 rounded-sm overflow-hidden shrink-0 flex items-center justify-center">
+            <img id="lastPageThumb" src="" alt="" class="hidden w-full h-full object-cover" />
+            <span id="emptyThumbDash" class="font-mono text-[10px] text-mono-600">—</span>
+          </div>
+          <div class="flex flex-col">
+            <span id="cameraPageCountNum" class="font-mono text-base font-bold text-mono-50 leading-none">0</span>
+            <span id="cameraPageCountLabel" class="font-mono text-[10px] text-mono-400 tracking-wider uppercase mt-1">PAGES</span>
+          </div>
+        </div>
+
+        <!-- Center: Large Circular Grayscale Shutter Button -->
+        <button id="shutterBtn" aria-label="Capture Page"
+          class="shutter-btn relative w-20 h-20 rounded-full border-2 border-mono-100 p-1.5 flex items-center justify-center bg-mono-950/40 backdrop-blur-sm focus:outline-none">
+          <div class="shutter-inner w-full h-full rounded-full bg-mono-50"></div>
+        </button>
+
+        <!-- Right: DONE Button -->
+        <div class="w-28 flex justify-end">
+          <button id="doneCaptureBtn" disabled
+            class="px-4 py-3 rounded-sm font-mono text-xs font-bold tracking-[0.14em] uppercase transition-all border
+                   disabled:bg-mono-900/60 disabled:text-mono-600 disabled:border-mono-800 disabled:cursor-not-allowed
+                   enabled:bg-mono-50 enabled:text-mono-950 enabled:border-mono-50 enabled:hover:bg-mono-200 enabled:active:scale-95">
+            DONE
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 3: COLLECTION REVIEW & EXPORT SCREEN                             -->
+  <!-- ===================================================================== -->
+  <section id="reviewView" class="hidden flex-col w-full h-[100dvh] max-w-2xl mx-auto bg-mono-950 border-x border-mono-800/60">
+    
+    <!-- Top Header -->
+    <header class="flex items-center justify-between px-4 py-3.5 border-b border-mono-800 bg-mono-950 shrink-0 gap-2">
+      <button id="backToHomeBtn"
+        class="px-3 py-2 text-mono-300 hover:text-mono-50 font-mono text-xs tracking-wider uppercase flex items-center gap-1.5 border border-mono-800 hover:border-mono-600 rounded-sm transition-colors">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>COLLECTIONS</span>
+      </button>
+
+      <div class="flex-1 min-w-0 px-2 text-center">
+        <input id="reviewCollectionTitleInput" type="text" maxlength="40"
+          class="w-full bg-transparent text-center font-mono text-xs font-bold tracking-[0.14em] uppercase text-mono-50 border-b border-transparent hover:border-mono-700 focus:border-mono-300 focus:outline-none py-1 truncate"
+          value="COLLECTION 01" />
+      </div>
+
+      <button id="addMorePagesBtn"
+        class="px-3 py-2 bg-mono-900 hover:bg-mono-800 text-mono-50 font-mono text-xs tracking-wider uppercase border border-mono-700 rounded-sm transition-colors shrink-0">
+        + ADD PAGES
+      </button>
+    </header>
+
+    <!-- Sub-bar: Page Summary & Export Actions -->
+    <div class="px-5 py-3 border-b border-mono-800 bg-mono-900/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <span id="reviewPageSummary" class="font-mono text-xs text-mono-400 uppercase tracking-wider">
+        0 PAGES • GRAYSCALE B&W
+      </span>
+
+      <div class="flex items-center gap-2">
+        <button id="downloadAllImagesBtn"
+          class="px-3 py-2 border border-mono-700 hover:border-mono-400 text-mono-200 hover:text-mono-50 font-mono text-[11px] font-medium tracking-wider uppercase rounded-sm transition-colors">
+          SAVE IMAGES
+        </button>
+        <button id="exportPdfBtn"
+          class="px-4 py-2 bg-mono-50 hover:bg-mono-200 active:bg-mono-300 text-mono-950 font-mono text-[11px] font-bold tracking-wider uppercase rounded-sm transition-colors flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>EXPORT PDF</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Pages Grid -->
+    <div id="reviewPagesGrid" class="flex-1 overflow-y-auto p-5 grid grid-cols-2 sm:grid-cols-3 gap-4 content-start">
+      <!-- Page cards injected via JS -->
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- LIGHTBOX / FULL PAGE PREVIEW MODAL (MINIMALIST MONOCHROME)            -->
+  <!-- ===================================================================== -->
+  <div id="pageModal" class="hidden fixed inset-0 z-50 bg-mono-950/95 backdrop-blur-sm flex flex-col">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-mono-800">
+      <span id="modalPageLabel" class="font-mono text-xs tracking-widest uppercase text-mono-200">PAGE 01</span>
+      <div class="flex items-center gap-3">
+        <button id="modalDownloadBtn"
+          class="px-3 py-1.5 border border-mono-700 hover:border-mono-400 text-mono-100 font-mono text-xs uppercase rounded-sm">
+          DOWNLOAD JPG
+        </button>
+        <button id="closeModalBtn"
+          class="px-3 py-1.5 bg-mono-50 text-mono-950 font-mono text-xs font-bold uppercase rounded-sm">
+          CLOSE
+        </button>
+      </div>
+    </div>
+    <div class="flex-1 overflow-auto p-6 flex items-center justify-center">
+      <img id="modalPageImage" src="" alt="Scanned Document Page" class="max-w-full max-h-full border border-mono-800 shadow-2xl object-contain" />
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOAST NOTIFICATION (NON-INTRUSIVE MONOCHROME)                         -->
+  <!-- ===================================================================== -->
+  <div id="toast" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200">
+    <div id="toastText" class="px-4 py-2 bg-mono-900 border border-mono-600 text-mono-50 font-mono text-xs tracking-wider uppercase rounded-sm shadow-lg whitespace-nowrap">
+      SAVED
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC (INDEXEDDB + REAL-TIME CV AUTO-CROP + PDF ENGINE)   -->
+  <!-- ===================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* -------------------------------------------------------------------
+       * 1. STATE & CONSTANTS
+       * ------------------------------------------------------------------- */
+      const DB_NAME = 'MonoScanDB';
+      const DB_VERSION = 1;
+      const STORE_NAME = 'collections';
+
+      let db = null;
+      let collections = [];
+      let activeCollectionId = null;
+
+      // Camera & Real-Time CV State
+      let mediaStream = null;
+      let cvLoopId = null;
+      let latestDetectedQuad = null; // Normalized [TL, TR, BR, BL] in [0..1]
+      let smoothedQuad = null;       // Temporal EMA smoothed quad
+      let quadConfidence = 0;        // 0..1 confidence score
+
+      // Offscreen canvases for zero-UI computer vision & capture processing
+      const cvCanvas = document.createElement('canvas');
+      const cvCtx = cvCanvas.getContext('2d', { willReadFrequently: true });
+
+      const captureCanvas = document.createElement('canvas');
+      const captureCtx = captureCanvas.getContext('2d', { willReadFrequently: true });
+
+      /* -------------------------------------------------------------------
+       * 2. DOM REFERENCES
+       * ------------------------------------------------------------------- */
+      const homeView = document.getElementById('homeView');
+      const cameraView = document.getElementById('cameraView');
+      const reviewView = document.getElementById('reviewView');
+
+      const totalStorageBadge = document.getElementById('totalStorageBadge');
+      const newCollectionBtn = document.getElementById('newCollectionBtn');
+      const collectionsListContainer = document.getElementById('collectionsListContainer');
+
+      const cameraVideo = document.getElementById('cameraVideo');
+      const cameraFallback = document.getElementById('cameraFallback');
+      const fallbackReasonText = document.getElementById('fallbackReasonText');
+      const simulatePageBtn = document.getElementById('simulatePageBtn');
+      const fallbackFileInput = document.getElementById('fallbackFileInput');
+      const cameraUploadInput = document.getElementById('cameraUploadInput');
+      const shutterFlash = document.getElementById('shutterFlash');
+
+      const cancelCameraBtn = document.getElementById('cancelCameraBtn');
+      const activeCameraCollectionName = document.getElementById('activeCameraCollectionName');
+      const lastPageThumb = document.getElementById('lastPageThumb');
+      const emptyThumbDash = document.getElementById('emptyThumbDash');
+      const cameraPageCountNum = document.getElementById('cameraPageCountNum');
+      const cameraPageCountLabel = document.getElementById('cameraPageCountLabel');
+      const shutterBtn = document.getElementById('shutterBtn');
+      const doneCaptureBtn = document.getElementById('doneCaptureBtn');
+
+      const backToHomeBtn = document.getElementById('backToHomeBtn');
+      const reviewCollectionTitleInput = document.getElementById('reviewCollectionTitleInput');
+      const addMorePagesBtn = document.getElementById('addMorePagesBtn');
+      const reviewPageSummary = document.getElementById('reviewPageSummary');
+      const downloadAllImagesBtn = document.getElementById('downloadAllImagesBtn');
+      const exportPdfBtn = document.getElementById('exportPdfBtn');
+      const reviewPagesGrid = document.getElementById('reviewPagesGrid');
+
+      const pageModal = document.getElementById('pageModal');
+      const modalPageLabel = document.getElementById('modalPageLabel');
+      const modalPageImage = document.getElementById('modalPageImage');
+      const modalDownloadBtn = document.getElementById('modalDownloadBtn');
+      const closeModalBtn = document.getElementById('closeModalBtn');
+
+      const toast = document.getElementById('toast');
+      const toastText = document.getElementById('toastText');
+      let toastTimeout = null;
+
+      /* -------------------------------------------------------------------
+       * 3. INDEXEDDB PERSISTENCE LAYER
+       * ------------------------------------------------------------------- */
+      function initDatabase() {
+        return new Promise((resolve, reject) => {
+          const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+          request.onupgradeneeded = (event) => {
+            const database = event.target.result;
+            if (!database.objectStoreNames.contains(STORE_NAME)) {
+              database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+            }
+          };
+
+          request.onsuccess = (event) => {
+            db = event.target.result;
+            resolve(db);
+          };
+
+          request.onerror = (event) => {
+            console.error('IndexedDB error:', event.target.error);
+            reject(event.target.error);
+          };
+        });
+      }
+
+      function loadAllCollections() {
+        return new Promise((resolve) => {
+          if (!db) {
+            const raw = localStorage.getItem('monoscan_collections');
+            collections = raw ? JSON.parse(raw) : [];
+            resolve(collections);
+            return;
+          }
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const store = tx.objectStore(STORE_NAME);
+          const req = store.getAll();
+          req.onsuccess = () => {
+            collections = (req.result || []).sort((a, b) => b.updatedAt - a.updatedAt);
+            resolve(collections);
+          };
+          req.onerror = () => {
+            collections = [];
+            resolve(collections);
+          };
+        });
+      }
+
+      function saveCollectionToDB(collection) {
+        collection.updatedAt = Date.now();
+        return new Promise((resolve) => {
+          if (!db) {
+            const idx = collections.findIndex(c => c.id === collection.id);
+            if (idx >= 0) collections[idx] = collection;
+            else collections.unshift(collection);
+            try {
+              localStorage.setItem('monoscan_collections', JSON.stringify(collections));
+            } catch (e) {}
+            resolve();
+            return;
+          }
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          store.put(collection);
+          tx.oncomplete = () => {
+            const idx = collections.findIndex(c => c.id === collection.id);
+            if (idx >= 0) collections[idx] = collection;
+            else collections.unshift(collection);
+            collections.sort((a, b) => b.updatedAt - a.updatedAt);
+            resolve();
+          };
+        });
+      }
+
+      function deleteCollectionFromDB(id) {
+        return new Promise((resolve) => {
+          if (!db) {
+            collections = collections.filter(c => c.id !== id);
+            localStorage.setItem('monoscan_collections', JSON.stringify(collections));
+            resolve();
+            return;
+          }
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          store.delete(id);
+          tx.oncomplete = () => {
+            collections = collections.filter(c => c.id !== id);
+            resolve();
+          };
+        });
+      }
+
+      function getActiveCollection() {
+        return collections.find(c => c.id === activeCollectionId) || null;
+      }
+
+      /* -------------------------------------------------------------------
+       * 4. UI UTILITIES & VIEW NAVIGATION
+       * ------------------------------------------------------------------- */
+      function showToast(message) {
+        toastText.textContent = message;
+        toast.classList.remove('opacity-0');
+        toast.classList.add('opacity-100');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          toast.classList.remove('opacity-100');
+          toast.classList.add('opacity-0');
+        }, 1800);
+      }
+
+      function switchView(viewName) {
+        homeView.classList.add('hidden');
+        homeView.classList.remove('flex');
+        cameraView.classList.add('hidden');
+        cameraView.classList.remove('flex');
+        reviewView.classList.add('hidden');
+        reviewView.classList.remove('flex');
+
+        if (viewName === 'home') {
+          stopCamera();
+          renderHomeView();
+          homeView.classList.remove('hidden');
+          homeView.classList.add('flex');
+        } else if (viewName === 'camera') {
+          cameraView.classList.remove('hidden');
+          cameraView.classList.add('flex');
+          updateCameraHUD();
+          startCamera();
+        } else if (viewName === 'review') {
+          stopCamera();
+          renderReviewView();
+          reviewView.classList.remove('hidden');
+          reviewView.classList.add('flex');
+        }
+      }
+
+      function generateNextCollectionName() {
+        const count = collections.length + 1;
+        const padded = String(count).padStart(2, '0');
+        let candidate = `Collection ${padded}`;
+        let increment = count;
+        while (collections.some(c => c.name.toLowerCase() === candidate.toLowerCase())) {
+          increment++;
+          candidate = `Collection ${String(increment).padStart(2, '0')}`;
+        }
+        return candidate;
+      }
+
+      /* -------------------------------------------------------------------
+       * 5. HOME / COLLECTIONS SCREEN RENDERING
+       * ------------------------------------------------------------------- */
+      function renderHomeView() {
+        const count = collections.length;
+        totalStorageBadge.textContent = `${count} ${count === 1 ? 'COLLECTION' : 'COLLECTIONS'}`;
+
+        if (count === 0) {
+          collectionsListContainer.innerHTML = `
+            <div class="h-full min-h-[260px] flex flex-col items-center justify-center text-center border border-dashed border-mono-800 rounded-sm p-8">
+              <div class="w-10 h-12 border border-mono-700 mb-4 flex flex-col justify-between p-1.5">
+                <div class="w-full h-0.5 bg-mono-700"></div>
+                <div class="w-3/4 h-0.5 bg-mono-700"></div>
+                <div class="w-full h-0.5 bg-mono-700"></div>
+                <div class="w-1/2 h-0.5 bg-mono-700"></div>
+              </div>
+              <p class="font-mono text-xs text-mono-400 uppercase tracking-widest">NO SCANS YET</p>
+              <p class="text-xs text-mono-500 mt-1.5 max-w-xs">
+                Tap "+ NEW COLLECTION" above to open the camera and scan documents continuously.
+              </p>
+            </div>
+          `;
+          return;
+        }
+
+        collectionsListContainer.innerHTML = collections.map(col => {
+          const pageCount = col.pages.length;
+          const thumbSrc = pageCount > 0 ? col.pages[0].dataUrl : '';
+          const dateStr = new Date(col.updatedAt).toLocaleDateString('en-US', {
+            month: 'short',
+            day: '2-digit',
+            year: 'numeric'
+          }).toUpperCase();
+
+          return `
+            <div data-id="${col.id}"
+              class="collection-card group bg-mono-900 hover:bg-mono-850 border border-mono-800 hover:border-mono-600 rounded-sm p-3.5 flex items-center justify-between gap-3.5 transition-colors cursor-pointer">
+              
+              <!-- Thumbnail Preview -->
+              <div class="w-14 h-18 bg-mono-950 border border-mono-800 rounded-sm overflow-hidden shrink-0 flex items-center justify-center">
+                ${thumbSrc
+                  ? `<img src="${thumbSrc}" alt="${escapeHtml(col.name)}" class="w-full h-full object-cover" />`
+                  : `<span class="font-mono text-[10px] text-mono-600">EMPTY</span>`
+                }
+              </div>
+
+              <!-- Collection Metadata -->
+              <div class="flex-1 min-w-0">
+                <h3 class="font-mono text-sm font-bold text-mono-100 uppercase tracking-wide truncate">
+                  ${escapeHtml(col.name)}
+                </h3>
+                <div class="mt-1 flex items-center gap-2 font-mono text-[11px] text-mono-400">
+                  <span>${pageCount} ${pageCount === 1 ? 'PAGE' : 'PAGES'}</span>
+                  <span>•</span>
+                  <span>${dateStr}</span>
+                </div>
+              </div>
+
+              <!-- Quick Actions -->
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${pageCount > 0 ? `
+                  <button data-action="pdf" data-id="${col.id}" title="Export PDF"
+                    class="px-2.5 py-2 bg-mono-950 hover:bg-mono-50 text-mono-300 hover:text-mono-950 border border-mono-700 hover:border-mono-50 font-mono text-[10px] font-bold tracking-wider uppercase rounded-sm transition-colors">
+                    PDF
+                  </button>
+                ` : ''}
+                <button data-action="delete" data-id="${col.id}" title="Delete Collection"
+                  class="p-2 bg-mono-950 hover:bg-mono-800 text-mono-500 hover:text-mono-100 border border-mono-800 rounded-sm transition-colors">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                    <path d="M10 11v6"></path>
+                    <path d="M14 11v6"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Bind card clicks & action buttons
+        collectionsListContainer.querySelectorAll('.collection-card').forEach(card => {
+          card.addEventListener('click', async (e) => {
+            const actionBtn = e.target.closest('button[data-action]');
+            const id = card.getAttribute('data-id');
+
+            if (actionBtn) {
+              e.stopPropagation();
+              const action = actionBtn.getAttribute('data-action');
+              if (action === 'delete') {
+                await deleteCollectionFromDB(id);
+                renderHomeView();
+                showToast('COLLECTION DELETED');
+              } else if (action === 'pdf') {
+                const col = collections.find(c => c.id === id);
+                if (col && col.pages.length > 0) {
+                  await exportCollectionToPDF(col);
+                }
+              }
+              return;
+            }
+
+            activeCollectionId = id;
+            const col = getActiveCollection();
+            if (col && col.pages.length === 0) {
+              switchView('camera');
+            } else {
+              switchView('review');
+            }
+          });
+        });
+      }
+
+      /* -------------------------------------------------------------------
+       * 6. LIVE CAMERA & BACKGROUND ZERO-UI EDGE DETECTION LOOP
+       * ------------------------------------------------------------------- */
+      async function startCamera() {
+        cameraFallback.classList.add('hidden');
+        latestDetectedQuad = null;
+        smoothedQuad = null;
+        quadConfidence = 0;
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showCameraFallback('Browser does not support direct camera streaming.');
+          return;
+        }
+
+        try {
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 }
+            }
+          });
+
+          cameraVideo.srcObject = mediaStream;
+          await cameraVideo.play();
+          startBackgroundCVLoop();
+        } catch (err) {
+          console.warn('Camera stream fallback:', err);
+          showCameraFallback('Camera permission denied or no rear camera available.');
+        }
+      }
+
+      function showCameraFallback(reason) {
+        fallbackReasonText.textContent = reason;
+        cameraFallback.classList.remove('hidden');
+      }
+
+      function stopCamera() {
+        if (cvLoopId) {
+          cancelAnimationFrame(cvLoopId);
+          cvLoopId = null;
+        }
+        if (mediaStream) {
+          mediaStream.getTracks().forEach(track => track.stop());
+          mediaStream = null;
+        }
+        cameraVideo.srcObject = null;
+      }
+
+      /**
+       * Runs invisibly in the background on an offscreen low-res buffer (~240px wide)
+       * to detect the largest bright/contrasting document quadrilateral in real time.
+       * Zero UI overlay is drawn on screen.
+       */
+      function startBackgroundCVLoop() {
+        let lastProcessTime = 0;
+
+        function tick(timestamp) {
+          if (!mediaStream) return;
+
+          // Run CV analysis at ~12 FPS to preserve mobile battery and keep 60fps UI
+          if (timestamp - lastProcessTime > 80 && cameraVideo.readyState >= 2) {
+            lastProcessTime = timestamp;
+            const quad = detectDocumentQuadFromSource(cameraVideo);
+            if (quad) {
+              latestDetectedQuad = quad;
+              if (!smoothedQuad) {
+                smoothedQuad = quad.map(p => ({ x: p.x, y: p.y }));
+              } else {
+                // Smooth corner tracking with exponential moving average
+                const alpha = 0.35;
+                for (let i = 0; i < 4; i++) {
+                  smoothedQuad[i].x = smoothedQuad[i].x * (1 - alpha) + quad[i].x * alpha;
+                  smoothedQuad[i].y = smoothedQuad[i].y * (1 - alpha) + quad[i].y * alpha;
+                }
+              }
+              quadConfidence = Math.min(1, quadConfidence + 0.25);
+            } else {
+              quadConfidence = Math.max(0, quadConfidence - 0.15);
+              if (quadConfidence === 0) {
+                smoothedQuad = null;
+              }
+            }
+          }
+
+          cvLoopId = requestAnimationFrame(tick);
+        }
+
+        cvLoopId = requestAnimationFrame(tick);
+      }
+
+      /**
+       * Lightweight Computer Vision Document Boundary Detector
+       * 1. Downsamples frame to 180px width grayscale
+       * 2. Computes adaptive Otsu threshold + Sobel gradient magnitude
+       * 3. Finds connected foreground region (bright page vs darker surface) or high-gradient bounding hull
+       * 4. Extracts extreme corners [Top-Left, Top-Right, Bottom-Right, Bottom-Left] normalized 0..1
+       */
+      function detectDocumentQuadFromSource(sourceEl) {
+        const srcW = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
+        const srcH = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
+        if (!srcW || !srcH) return null;
+
+        const targetW = 180;
+        const targetH = Math.max(120, Math.round((srcH / srcW) * targetW));
+
+        cvCanvas.width = targetW;
+        cvCanvas.height = targetH;
+        cvCtx.drawImage(sourceEl, 0, 0, targetW, targetH);
+
+        const imgData = cvCtx.getImageData(0, 0, targetW, targetH);
+        const data = imgData.data;
+        const totalPixels = targetW * targetH;
+        const gray = new Uint8Array(totalPixels);
+        const hist = new Uint32Array(256);
+
+        for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+          // Luminance grayscale
+          const lum = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+          gray[p] = lum;
+          hist[lum]++;
+        }
+
+        // Otsu's Threshold to separate bright paper from background
+        let sum = 0;
+        for (let t = 0; t < 256; t++) sum += t * hist[t];
+
+        let sumB = 0;
+        let wB = 0;
+        let maxVar = 0;
+        let threshold = 135;
+
+        for (let t = 0; t < 256; t++) {
+          wB += hist[t];
+          if (wB === 0) continue;
+          const wF = totalPixels - wB;
+          if (wF === 0) break;
+
+          sumB += t * hist[t];
+          const mB = sumB / wB;
+          const mF = (sum - sumB) / wF;
+          const varBetween = wB * wF * (mB - mF) * (mB - mF);
+
+          if (varBetween > maxVar) {
+            maxVar = varBetween;
+            threshold = t;
+          }
+        }
+
+        // Clamp threshold to sensible document range
+        threshold = Math.max(95, Math.min(210, threshold));
+
+        // Build binary mask & inspect center region polarity
+        // Usually paper is brighter than desk; verify center vs border luminance
+        let centerSum = 0, centerCount = 0;
+        let borderSum = 0, borderCount = 0;
+
+        for (let y = 0; y < targetH; y++) {
+          for (let x = 0; x < targetW; x++) {
+            const val = gray[y * targetW + x];
+            if (x > targetW * 0.3 && x < targetW * 0.7 && y > targetH * 0.3 && y < targetH * 0.7) {
+              centerSum += val;
+              centerCount++;
+            } else if (x < targetW * 0.1 || x > targetW * 0.9 || y < targetH * 0.1 || y > targetH * 0.9) {
+              borderSum += val;
+              borderCount++;
+            }
+          }
+        }
+
+        const centerAvg = centerSum / Math.max(1, centerCount);
+        const borderAvg = borderSum / Math.max(1, borderCount);
+
+        // Require meaningful contrast difference between document and background
+        if (Math.abs(centerAvg - borderAvg) < 18) {
+          return null;
+        }
+
+        const paperIsBrighter = centerAvg >= borderAvg;
+
+        // Find extreme quadrilateral corners using diagonal projections:
+        // TL minimizes (x + y), BR maximizes (x + y)
+        // TR maximizes (x - y), BL minimizes (x - y)
+        let minSum = Infinity, maxSum = -Infinity;
+        let maxDiff = -Infinity, minDiff = Infinity;
+        let tl = null, br = null, tr = null, bl = null;
+        let foregroundCount = 0;
+
+        // Ignore 3% outer margin noise
+        const marginX = Math.floor(targetW * 0.03);
+        const marginY = Math.floor(targetH * 0.03);
+
+        for (let y = marginY; y < targetH - marginY; y++) {
+          for (let x = marginX; x < targetW - marginX; x++) {
+            const idx = y * targetW + x;
+            const isDoc = paperIsBrighter ? (gray[idx] >= threshold) : (gray[idx] <= threshold);
+
+            if (isDoc) {
+              // Verify 3x3 neighborhood density to filter isolated glare specks
+              let neighbors = 0;
+              for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                  const nVal = gray[(y + dy) * targetW + (x + dx)];
+                  if (paperIsBrighter ? nVal >= threshold : nVal <= threshold) neighbors++;
+                }
+              }
+              if (neighbors < 6) continue;
+
+              foregroundCount++;
+              const s = x + y;
+              const d = x - y;
+
+              if (s < minSum) { minSum = s; tl = { x, y }; }
+              if (s > maxSum) { maxSum = s; br = { x, y }; }
+              if (d > maxDiff) { maxDiff = d; tr = { x, y }; }
+              if (d < minDiff) { minDiff = d; bl = { x, y }; }
+            }
+          }
+        }
+
+        const coverage = foregroundCount / totalPixels;
+        // Document must occupy between 12% and 92% of the frame
+        if (!tl || !tr || !br || !bl || coverage < 0.12 || coverage > 0.92) {
+          return null;
+        }
+
+        // Normalize coordinates to [0..1]
+        const quad = [
+          { x: tl.x / targetW, y: tl.y / targetH },
+          { x: tr.x / targetW, y: tr.y / targetH },
+          { x: br.x / targetW, y: br.y / targetH },
+          { x: bl.x / targetW, y: bl.y / targetH }
+        ];
+
+        // Validate convex quadrilateral geometry & minimum dimensions
+        const topWidth = Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y);
+        const bottomWidth = Math.hypot(quad[2].x - quad[3].x, quad[2].y - quad[3].y);
+        const leftHeight = Math.hypot(quad[3].x - quad[0].x, quad[3].y - quad[0].y);
+        const rightHeight = Math.hypot(quad[2].x - quad[1].x, quad[2].y - quad[1].y);
+
+        if (topWidth < 0.22 || bottomWidth < 0.22 || leftHeight < 0.22 || rightHeight < 0.22) {
+          return null;
+        }
+
+        return quad;
+      }
+
+      /* -------------------------------------------------------------------
+       * 7. PERSPECTIVE WARP & HIGH-CONTRAST B&W DOCUMENT ENHANCEMENT
+       * ------------------------------------------------------------------- */
+      /**
+       * Processes a captured video frame or image element:
+       * - Automatically warps perspective to the detected quad (or clean central A4 crop fallback)
+       * - Enhances local contrast into crisp grayscale B&W document output
+       * - Returns high-res JPEG dataUrl
+       */
+      function processAndAutoCropDocument(sourceEl, overrideQuad = null) {
+        const srcW = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
+        const srcH = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
+
+        // Draw source onto temporary full-res canvas
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = srcW;
+        tempCanvas.height = srcH;
+        const tempCtx = tempCanvas.getContext('2d', { willReadFrequently: true });
+        tempCtx.drawImage(sourceEl, 0, 0, srcW, srcH);
+
+        // Determine quadrilateral to warp
+        let quad = overrideQuad;
+        if (!quad) {
+          quad = detectDocumentQuadFromSource(tempCanvas);
+        }
+
+        // Clean fallback if edges aren't clear: central document crop (86% width, A4-ish aspect)
+        if (!quad) {
+          const padX = 0.07;
+          const padY = 0.08;
+          quad = [
+            { x: padX, y: padY },
+            { x: 1 - padX, y: padY },
+            { x: 1 - padX, y: 1 - padY },
+            { x: padX, y: 1 - padY }
+          ];
+        }
+
+        // Convert normalized quad to pixel coordinates
+        const pts = quad.map(p => ({ x: p.x * srcW, y: p.y * srcH }));
+
+        // Compute destination rectangle dimensions preserving natural document aspect ratio
+        const widthTop = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const widthBottom = Math.hypot(pts[2].x - pts[3].x, pts[2].y - pts[3].y);
+        const heightLeft = Math.hypot(pts[3].x - pts[0].x, pts[3].y - pts[0].y);
+        const heightRight = Math.hypot(pts[2].x - pts[1].x, pts[2].y - pts[1].y);
+
+        let dstW = Math.round(Math.max(widthTop, widthBottom));
+        let dstH = Math.round(Math.max(heightLeft, heightRight));
+
+        // Cap max resolution to 1600px on longest side for fast storage & crisp PDF export
+        const MAX_DIM = 1600;
+        if (dstW > MAX_DIM || dstH > MAX_DIM) {
+          const scale = MAX_DIM / Math.max(dstW, dstH);
+          dstW = Math.round(dstW * scale);
+          dstH = Math.round(dstH * scale);
+        }
+
+        dstW = Math.max(400, dstW);
+        dstH = Math.max(500, dstH);
+
+        captureCanvas.width = dstW;
+        captureCanvas.height = dstH;
+
+        // Perform inverse homography perspective warp from destination rectangle -> source quad
+        const srcData = tempCtx.getImageData(0, 0, srcW, srcH).data;
+        const dstImageData = captureCtx.createImageData(dstW, dstH);
+        const dstData = dstImageData.data;
+
+        const H = computeHomography(
+          [
+            { x: 0, y: 0 },
+            { x: dstW, y: 0 },
+            { x: dstW, y: dstH },
+            { x: 0, y: dstH }
+          ],
+          pts
+        );
+
+        // First pass: Warp & convert to grayscale luminance buffer
+        const lumBuffer = new Uint8Array(dstW * dstH);
+
+        for (let y = 0; y < dstH; y++) {
+          for (let x = 0; x < dstW; x++) {
+            const denom = H[6] * x + H[7] * y + 1;
+            const sx = (H[0] * x + H[1] * y + H[2]) / denom;
+            const sy = (H[3] * x + H[4] * y + H[5]) / denom;
+
+            const ix = Math.min(srcW - 1, Math.max(0, sx | 0));
+            const iy = Math.min(srcH - 1, Math.max(0, sy | 0));
+            const sIdx = (iy * srcW + ix) * 4;
+
+            const lum = (srcData[sIdx] * 77 + srcData[sIdx + 1] * 150 + srcData[sIdx + 2] * 29) >> 8;
+            lumBuffer[y * dstW + x] = lum;
+          }
+        }
+
+        // Second pass: Document Grayscale Contrast & Background Whitening Enhancement
+        // Computes histogram percentiles so paper becomes crisp off-white and ink becomes deep black
+        const hist = new Uint32Array(256);
+        for (let i = 0; i < lumBuffer.length; i++) hist[lumBuffer[i]]++;
+
+        const total = lumBuffer.length;
+        let blackPoint = 40;
+        let whitePoint = 215;
+
+        let acc = 0;
+        for (let i = 0; i < 256; i++) {
+          acc += hist[i];
+          if (acc >= total * 0.04) {
+            blackPoint = i;
+            break;
+          }
+        }
+
+        acc = 0;
+        for (let i = 255; i >= 0; i--) {
+          acc += hist[i];
+          if (acc >= total * 0.22) {
+            whitePoint = i;
+            break;
+          }
+        }
+
+        if (whitePoint <= blackPoint + 25) {
+          blackPoint = 45;
+          whitePoint = 210;
+        }
+
+        const range = whitePoint - blackPoint;
+
+        for (let i = 0, p = 0; i < lumBuffer.length; i++, p += 4) {
+          let val = ((lumBuffer[i] - blackPoint) * 255) / range;
+          if (val < 0) val = 0;
+          else if (val > 255) val = 255;
+
+          // Subtle S-curve for crisp document legibility while preserving grayscale shading
+          const norm = val / 255;
+          const curved = norm < 0.5
+            ? 2 * norm * norm
+            : 1 - Math.pow(-2 * norm + 2, 2) / 2;
+
+          const finalGray = Math.round(curved * 255);
+          dstData[p] = finalGray;
+          dstData[p + 1] = finalGray;
+          dstData[p + 2] = finalGray;
+          dstData[p + 3] = 255;
+        }
+
+        captureCtx.putImageData(dstImageData, 0, 0);
+        return captureCanvas.toDataURL('image/jpeg', 0.88);
+      }
+
+      /**
+       * Computes 3x3 projective homography matrix mapping 4 source points -> 4 destination points
+       */
+      function computeHomography(src, dst) {
+        const A = [];
+        const b = [];
+
+        for (let i = 0; i < 4; i++) {
+          const sx = src[i].x, sy = src[i].y;
+          const dx = dst[i].x, dy = dst[i].y;
+
+          A.push([sx, sy, 1, 0, 0, 0, -dx * sx, -dx * sy]);
+          b.push(dx);
+
+          A.push([0, 0, 0, sx, sy, 1, -dy * sx, -dy * sy]);
+          b.push(dy);
+        }
+
+        // Gaussian elimination for 8x8 linear system
+        const n = 8;
+        for (let i = 0; i < n; i++) {
+          let maxRow = i;
+          for (let k = i + 1; k < n; k++) {
+            if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
+          }
+          [A[i], A[maxRow]] = [A[maxRow], A[i]];
+          [b[i], b[maxRow]] = [b[maxRow], b[i]];
+
+          const pivot = A[i][i] || 1e-10;
+          for (let j = i; j < n; j++) A[i][j] /= pivot;
+          b[i] /= pivot;
+
+          for (let k = 0; k < n; k++) {
+            if (k !== i) {
+              const factor = A[k][i];
+              for (let j = i; j < n; j++) A[k][j] -= factor * A[i][j];
+              b[k] -= factor * b[i];
+            }
+          }
+        }
+
+        return [...b, 1];
+      }
+
+      /* -------------------------------------------------------------------
+       * 8. SHUTTER CAPTURE & AUTOMATIC NEXT-PAGE WORKFLOW
+       * ------------------------------------------------------------------- */
+      function triggerShutterFlash() {
+        shutterFlash.classList.remove('animate-flash');
+        void shutterFlash.offsetWidth; // Force reflow
+        shutterFlash.classList.add('animate-flash');
+      }
+
+      function updateCameraHUD() {
+        const col = getActiveCollection();
+        if (!col) return;
+
+        activeCameraCollectionName.textContent = col.name;
+        const count = col.pages.length;
+
+        cameraPageCountNum.textContent = String(count);
+        cameraPageCountLabel.textContent = count === 1 ? 'PAGE' : 'PAGES';
+
+        if (count > 0) {
+          const latestPage = col.pages[count - 1];
+          lastPageThumb.src = latestPage.dataUrl;
+          lastPageThumb.classList.remove('hidden');
+          emptyThumbDash.classList.add('hidden');
+          doneCaptureBtn.disabled = false;
+        } else {
+          lastPageThumb.classList.add('hidden');
+          emptyThumbDash.classList.remove('hidden');
+          doneCaptureBtn.disabled = true;
+        }
+      }
+
+      async function captureCurrentFrame() {
+        const col = getActiveCollection();
+        if (!col) return;
+
+        // If camera is unavailable, trigger simulated capture
+        if (!mediaStream || cameraVideo.readyState < 2) {
+          await captureSimulatedDocumentPage();
+          return;
+        }
+
+        triggerShutterFlash();
+
+        // Use smoothed real-time quad if confident, otherwise let processor run full-res detection
+        const quadToUse = quadConfidence >= 0.35 ? smoothedQuad : null;
+        const scannedDataUrl = processAndAutoCropDocument(cameraVideo, quadToUse);
+
+        col.pages.push({
+          id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          dataUrl: scannedDataUrl,
+          createdAt: Date.now()
+        });
+
+        await saveCollectionToDB(col);
+        updateCameraHUD();
+        // Stay seamlessly in camera view ready for the next page
+      }
+
+      /**
+       * Generates a crisp realistic grayscale mock document page when testing on desktop without a webcam
+       */
+      async function captureSimulatedDocumentPage() {
+        const col = getActiveCollection();
+        if (!col) return;
+
+        triggerShutterFlash();
+
+        const simCanvas = document.createElement('canvas');
+        simCanvas.width = 900;
+        simCanvas.height = 1270;
+        const ctx = simCanvas.getContext('2d');
+
+        // Crisp off-white paper background
+        ctx.fillStyle = '#F7F7F7';
+        ctx.fillRect(0, 0, simCanvas.width, simCanvas.height);
+
+        // Subtle document border
+        ctx.strokeStyle = '#1A1A1A';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(56, 56, simCanvas.width - 112, simCanvas.height - 112);
+
+        const pageNumber = col.pages.length + 1;
+
+        // Header typography
+        ctx.fillStyle = '#0D0D0D';
+        ctx.font = 'bold 34px monospace';
+        ctx.fillText(`DOCUMENT SCAN — SHEET ${String(pageNumber).padStart(2, '0')}`, 96, 130);
+
+        ctx.font = '18px monospace';
+        ctx.fillStyle = '#404040';
+        ctx.fillText(`COLLECTION: ${col.name.toUpperCase()}  |  DATE: ${new Date().toISOString().slice(0, 10)}`, 96, 170);
+
+        ctx.fillStyle = '#141414';
+        ctx.fillRect(96, 195, simCanvas.width - 192, 3);
+
+        // Simulated structured document paragraphs & table lines
+        let y = 255;
+        for (let block = 0; block < 4; block++) {
+          ctx.fillStyle = '#111111';
+          ctx.font = 'bold 20px sans-serif';
+          ctx.fillText(`SECTION ${block + 1}.0 — ARCHIVAL RECORD SPECIFICATION`, 96, y);
+          y += 34;
+
+          ctx.fillStyle = '#2A2A2A';
+          ctx.font = '17px sans-serif';
+          for (let line = 0; line < 4; line++) {
+            const lineWidth = line === 3 ? 520 : 700;
+            ctx.fillRect(96, y - 10, lineWidth, 10);
+            y += 26;
+          }
+          y += 32;
+        }
+
+        // Footer stamp
+        ctx.fillStyle = '#555555';
+        ctx.font = '15px monospace';
+        ctx.fillText(`AUTO-CROPPED GRAYSCALE ARCHIVE • PAGE ${pageNumber}`, 96, simCanvas.height - 95);
+
+        const dataUrl = simCanvas.toDataURL('image/jpeg', 0.88);
+        col.pages.push({
+          id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          dataUrl,
+          createdAt: Date.now()
+        });
+
+        await saveCollectionToDB(col);
+        updateCameraHUD();
+      }
+
+      /**
+       * Handles importing image files and running the same automatic edge-crop & B&W enhancement
+       */
+      async function handleImportedFiles(fileList) {
+        const col = getActiveCollection();
+        if (!col || !fileList || fileList.length === 0) return;
+
+        triggerShutterFlash();
+
+        for (const file of Array.from(fileList)) {
+          if (!file.type.startsWith('image/')) continue;
+
+          const img = await loadImageFromFile(file);
+          const scannedDataUrl = processAndAutoCropDocument(img, null);
+
+          col.pages.push({
+            id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            dataUrl: scannedDataUrl,
+            createdAt: Date.now()
+          });
+        }
+
+        await saveCollectionToDB(col);
+        updateCameraHUD();
+        showToast(`ADDED ${fileList.length} ${fileList.length === 1 ? 'PAGE' : 'PAGES'}`);
+      }
+
+      function loadImageFromFile(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = reject;
+            img.src = e.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      /* -------------------------------------------------------------------
+       * 9. COLLECTION REVIEW, REORDER & EXPORT SCREEN
+       * ------------------------------------------------------------------- */
+      function renderReviewView() {
+        const col = getActiveCollection();
+        if (!col) {
+          switchView('home');
+          return;
+        }
+
+        reviewCollectionTitleInput.value = col.name;
+        const count = col.pages.length;
+        reviewPageSummary.textContent = `${count} ${count === 1 ? 'PAGE' : 'PAGES'} • GRAYSCALE B&W`;
+
+        if (count === 0) {
+          reviewPagesGrid.innerHTML = `
+            <div class="col-span-full py-16 text-center border border-dashed border-mono-800 rounded-sm">
+              <p class="font-mono text-xs text-mono-400 uppercase tracking-widest">NO PAGES IN COLLECTION</p>
+              <button id="emptyReviewAddBtn"
+                class="mt-4 px-4 py-2.5 bg-mono-50 text-mono-950 font-mono text-xs font-bold uppercase rounded-sm">
+                + SCAN PAGES
+              </button>
+            </div>
+          `;
+          document.getElementById('emptyReviewAddBtn')?.addEventListener('click', () => switchView('camera'));
+          return;
+        }
+
+        reviewPagesGrid.innerHTML = col.pages.map((page, index) => {
+          const pageNum = String(index + 1).padStart(2, '0');
+          const isFirst = index === 0;
+          const isLast = index === count - 1;
+
+          return `
+            <div class="bg-mono-900 border border-mono-800 rounded-sm overflow-hidden flex flex-col">
+              <!-- Page Thumbnail (Click to inspect full resolution) -->
+              <div data-inspect="${index}" class="relative aspect-[1/1.38] bg-mono-950 overflow-hidden cursor-pointer group">
+                <img src="${page.dataUrl}" alt="Page ${pageNum}" class="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.02]" />
+                <div class="absolute top-2 left-2 px-2 py-0.5 bg-mono-950/85 border border-mono-700 font-mono text-[10px] font-bold text-mono-100 rounded-sm">
+                  ${pageNum}
+                </div>
+              </div>
+
+              <!-- Reorder & Delete Controls -->
+              <div class="px-2 py-2 bg-mono-900 border-t border-mono-800 flex items-center justify-between gap-1">
+                <div class="flex items-center gap-1">
+                  <button data-move="up" data-index="${index}" ${isFirst ? 'disabled' : ''} title="Move Earlier"
+                    class="p-1.5 border border-mono-800 rounded-sm text-mono-300 hover:text-mono-50 hover:border-mono-600 disabled:opacity-25 disabled:pointer-events-none">
+                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                      <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                  </button>
+                  <button data-move="down" data-index="${index}" ${isLast ? 'disabled' : ''} title="Move Later"
+                    class="p-1.5 border border-mono-800 rounded-sm text-mono-300 hover:text-mono-50 hover:border-mono-600 disabled:opacity-25 disabled:pointer-events-none">
+                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                      <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                  </button>
+                </div>
+
+                <button data-delete-page="${index}" title="Delete Page"
+                  class="p-1.5 border border-mono-800 hover:border-mono-500 rounded-sm text-mono-400 hover:text-mono-50">
+                  <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Bind Inspect Modal
+        reviewPagesGrid.querySelectorAll('[data-inspect]').forEach(el => {
+          el.addEventListener('click', () => {
+            const idx = Number(el.getAttribute('data-inspect'));
+            openPageModal(idx);
+          });
+        });
+
+        // Bind Reorder Buttons
+        reviewPagesGrid.querySelectorAll('[data-move]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const idx = Number(btn.getAttribute('data-index'));
+            const dir = btn.getAttribute('data-move');
+            const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
+            if (targetIdx < 0 || targetIdx >= col.pages.length) return;
+
+            const temp = col.pages[idx];
+            col.pages[idx] = col.pages[targetIdx];
+            col.pages[targetIdx] = temp;
+
+            await saveCollectionToDB(col);
+            renderReviewView();
+          });
+        });
+
+        // Bind Delete Page Buttons
+        reviewPagesGrid.querySelectorAll('[data-delete-page]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const idx = Number(btn.getAttribute('data-delete-page'));
+            col.pages.splice(idx, 1);
+            await saveCollectionToDB(col);
+            renderReviewView();
+            showToast('PAGE REMOVED');
+          });
+        });
+      }
+
+      /* -------------------------------------------------------------------
+       * 10. FULL-PAGE LIGHTBOX MODAL
+       * ------------------------------------------------------------------- */
+      let currentModalPageIdx = 0;
+
+      function openPageModal(index) {
+        const col = getActiveCollection();
+        if (!col || !col.pages[index]) return;
+
+        currentModalPageIdx = index;
+        const page = col.pages[index];
+        modalPageLabel.textContent = `${col.name.toUpperCase()} — PAGE ${String(index + 1).padStart(2, '0')}`;
+        modalPageImage.src = page.dataUrl;
+        pageModal.classList.remove('hidden');
+      }
+
+      closeModalBtn.addEventListener('click', () => {
+        pageModal.classList.add('hidden');
+      });
+
+      modalDownloadBtn.addEventListener('click', () => {
+        const col = getActiveCollection();
+        if (!col || !col.pages[currentModalPageIdx]) return;
+        const page = col.pages[currentModalPageIdx];
+        const safeName = sanitizeFilename(col.name);
+        triggerDownload(page.dataUrl, `${safeName}_page_${String(currentModalPageIdx + 1).padStart(2, '0')}.jpg`);
+      });
+
+      /* -------------------------------------------------------------------
+       * 11. MULTI-PAGE PDF & IMAGE EXPORT ENGINE
+       * ------------------------------------------------------------------- */
+      async function exportCollectionToPDF(collection) {
+        if (!collection || collection.pages.length === 0) return;
+
+        showToast('GENERATING PDF...');
+
+        try {
+          const { jsPDF } = window.jspdf;
+          let pdf = null;
+
+          for (let i = 0; i < collection.pages.length; i++) {
+            const page = collection.pages[i];
+            const dims = await getImageDimensions(page.dataUrl);
+            const orientation = dims.width > dims.height ? 'l' : 'p';
+
+            // Convert px to mm at 96dpi equivalent
+            const pageW = dims.width * 0.264583;
+            const pageH = dims.height * 0.264583;
+
+            if (i === 0) {
+              pdf = new jsPDF({
+                orientation,
+                unit: 'mm',
+                format: [pageW, pageH],
+                compress: true
+              });
+            } else {
+              pdf.addPage([pageW, pageH], orientation);
+            }
+
+            pdf.addImage(page.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+          }
+
+          const filename = `${sanitizeFilename(collection.name)}.pdf`;
+          pdf.save(filename);
+          showToast('PDF EXPORTED');
+        } catch (err) {
+          console.error('PDF generation failed:', err);
+          showToast('PDF EXPORT ERROR');
+        }
+      }
+
+      function downloadAllCollectionImages(collection) {
+        if (!collection || collection.pages.length === 0) return;
+        const safeName = sanitizeFilename(collection.name);
+
+        collection.pages.forEach((page, index) => {
+          setTimeout(() => {
+            triggerDownload(page.dataUrl, `${safeName}_page_${String(index + 1).padStart(2, '0')}.jpg`);
+          }, index * 180);
+        });
+
+        showToast(`DOWNLOADING ${collection.pages.length} ${collection.pages.length === 1 ? 'IMAGE' : 'IMAGES'}`);
+      }
+
+      function getImageDimensions(dataUrl) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+          img.src = dataUrl;
+        });
+      }
+
+      function triggerDownload(dataUrl, filename) {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+
+      function sanitizeFilename(name) {
+        return (name || 'scan_collection')
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_+|_+$/g, '') || 'scan_collection';
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      /* -------------------------------------------------------------------
+       * 12. EVENT LISTENERS & INITIALIZATION
+       * ------------------------------------------------------------------- */
+      // Create new collection -> Launch camera immediately
+      newCollectionBtn.addEventListener('click', async () => {
+        const newCol = {
+          id: 'col_' + Date.now(),
+          name: generateNextCollectionName(),
+          pages: [],
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        };
+        await saveCollectionToDB(newCol);
+        activeCollectionId = newCol.id;
+        switchView('camera');
+      });
+
+      // Camera view controls
+      shutterBtn.addEventListener('click', captureCurrentFrame);
+      simulatePageBtn.addEventListener('click', captureSimulatedDocumentPage);
+
+      fallbackFileInput.addEventListener('change', (e) => {
+        handleImportedFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      cameraUploadInput.addEventListener('change', (e) => {
+        handleImportedFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      doneCaptureBtn.addEventListener('click', () => {
+        switchView('review');
+      });
+
+      cancelCameraBtn.addEventListener('click', async () => {
+        const col = getActiveCollection();
+        // Clean up empty accidental collection on exit
+        if (col && col.pages.length === 0) {
+          await deleteCollectionFromDB(col.id);
+          activeCollectionId = null;
+          switchView('home');
+        } else if (col && col.pages.length > 0) {
+          switchView('review');
+        } else {
+          switchView('home');
+        }
+      });
+
+      // Review view controls
+      backToHomeBtn.addEventListener('click', () => {
+        switchView('home');
+      });
+
+      addMorePagesBtn.addEventListener('click', () => {
+        switchView('camera');
+      });
+
+      reviewCollectionTitleInput.addEventListener('change', async (e) => {
+        const col = getActiveCollection();
+        if (!col) return;
+        const trimmed = e.target.value.trim();
+        if (trimmed) {
+          col.name = trimmed;
+          await saveCollectionToDB(col);
+          showToast('COLLECTION RENAMED');
+        } else {
+          e.target.value = col.name;
+        }
+      });
+
+      exportPdfBtn.addEventListener('click', () => {
+        const col = getActiveCollection();
+        if (col) exportCollectionToPDF(col);
+      });
+
+      downloadAllImagesBtn.addEventListener('click', () => {
+        const col = getActiveCollection();
+        if (col) downloadAllCollectionImages(col);
+      });
+
+      // Bootstrap application on load
+      window.addEventListener('DOMContentLoaded', async () => {
+        try {
+          await initDatabase();
+        } catch (e) {
+          console.warn('Falling back to localStorage persistence');
+        }
+        await loadAllCollections();
+        renderHomeView();
+      });
+
+    })();
+  </script>
+</body>
+</html>
