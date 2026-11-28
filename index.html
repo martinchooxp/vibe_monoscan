@@ -3,23 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#050505" />
+  <link rel="manifest" href="manifest.json" />
   <title>SCANNER — Minimalist Grayscale Document Scanner</title>
   
   <!-- Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-
-  <meta name="theme-color" content="#000000">
-  <link rel="manifest" href="manifest.json">
-  <script>
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js"));
-  </script>
-
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon-192.png">
-
+  
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   
@@ -109,9 +101,8 @@
       transition: transform 110ms ease, background-color 110ms ease;
     }
 
-    /* Ensure video feed is strictly grayscale & full-bleed */
+    /* Full-bleed camera feed in natural full color (no grayscale filter) */
     #cameraVideo {
-      filter: grayscale(100%) contrast(1.08);
       object-fit: cover;
     }
   </style>
@@ -287,7 +278,7 @@
     <!-- Sub-bar: Page Summary & Export Actions -->
     <div class="px-5 py-3 border-b border-mono-800 bg-mono-900/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
       <span id="reviewPageSummary" class="font-mono text-xs text-mono-400 uppercase tracking-wider">
-        0 PAGES • GRAYSCALE B&W
+        0 PAGES • FULL COLOR
       </span>
 
       <div class="flex items-center gap-2">
@@ -349,91 +340,92 @@
   <!-- ===================================================================== -->
   <script>
     (function () {
-      'use strict';
+        // First pass: Warp & preserve full-color RGB pixels
+        const warpedBuffer = new Uint8ClampedArray(dstW * dstH * 4);
+        const lumBuffer = new Uint8Array(dstW * dstH);
 
-      /* -------------------------------------------------------------------
-       * 1. STATE & CONSTANTS
-       * ------------------------------------------------------------------- */
-      const DB_NAME = 'MonoScanDB';
-      const DB_VERSION = 1;
-      const STORE_NAME = 'collections';
+        for (let y = 0; y < dstH; y++) {
+          for (let x = 0; x < dstW; x++) {
+            const denom = H[6] * x + H[7] * y + 1;
+            const sx = (H[0] * x + H[1] * y + H[2]) / denom;
+            const sy = (H[3] * x + H[4] * y + H[5]) / denom;
 
-      let db = null;
-      let collections = [];
-      let activeCollectionId = null;
+            const ix = Math.min(srcW - 1, Math.max(0, sx | 0));
+            const iy = Math.min(srcH - 1, Math.max(0, sy | 0));
+            const sIdx = (iy * srcW + ix) * 4;
+            const dIdx = (y * dstW + x) * 4;
 
-      // Camera & Real-Time CV State
-      let mediaStream = null;
-      let cvLoopId = null;
-      let latestDetectedQuad = null; // Normalized [TL, TR, BR, BL] in [0..1]
-      let smoothedQuad = null;       // Temporal EMA smoothed quad
-      let quadConfidence = 0;        // 0..1 confidence score
+            const r = srcData[sIdx];
+            const g = srcData[sIdx + 1];
+            const b = srcData[sIdx + 2];
 
-      // Offscreen canvases for zero-UI computer vision & capture processing
-      const cvCanvas = document.createElement('canvas');
-      const cvCtx = cvCanvas.getContext('2d', { willReadFrequently: true });
+            warpedBuffer[dIdx] = r;
+            warpedBuffer[dIdx + 1] = g;
+            warpedBuffer[dIdx + 2] = b;
+            warpedBuffer[dIdx + 3] = 255;
 
-      const captureCanvas = document.createElement('canvas');
-      const captureCtx = captureCanvas.getContext('2d', { willReadFrequently: true });
+            lumBuffer[y * dstW + x] = (r * 77 + g * 150 + b * 29) >> 8;
+          }
+        }
 
-      /* -------------------------------------------------------------------
-       * 2. DOM REFERENCES
-       * ------------------------------------------------------------------- */
-      const homeView = document.getElementById('homeView');
-      const cameraView = document.getElementById('cameraView');
-      const reviewView = document.getElementById('reviewView');
+        // Second pass: Subtle luminance contrast & paper brightness enhancement while preserving full color
+        const hist = new Uint32Array(256);
+        for (let i = 0; i < lumBuffer.length; i++) hist[lumBuffer[i]]++;
 
-      const totalStorageBadge = document.getElementById('totalStorageBadge');
-      const newCollectionBtn = document.getElementById('newCollectionBtn');
-      const collectionsListContainer = document.getElementById('collectionsListContainer');
+        const total = lumBuffer.length;
+        let blackPoint = 35;
+        let whitePoint = 220;
 
-      const cameraVideo = document.getElementById('cameraVideo');
-      const cameraFallback = document.getElementById('cameraFallback');
-      const fallbackReasonText = document.getElementById('fallbackReasonText');
-      const simulatePageBtn = document.getElementById('simulatePageBtn');
-      const fallbackFileInput = document.getElementById('fallbackFileInput');
-      const cameraUploadInput = document.getElementById('cameraUploadInput');
-      const shutterFlash = document.getElementById('shutterFlash');
+        let acc = 0;
+        for (let i = 0; i < 256; i++) {
+          acc += hist[i];
+          if (acc >= total * 0.03) {
+            blackPoint = i;
+            break;
+          }
+        }
 
-      const cancelCameraBtn = document.getElementById('cancelCameraBtn');
-      const activeCameraCollectionName = document.getElementById('activeCameraCollectionName');
-      const lastPageThumb = document.getElementById('lastPageThumb');
-      const emptyThumbDash = document.getElementById('emptyThumbDash');
-      const cameraPageCountNum = document.getElementById('cameraPageCountNum');
-      const cameraPageCountLabel = document.getElementById('cameraPageCountLabel');
-      const shutterBtn = document.getElementById('shutterBtn');
-      const doneCaptureBtn = document.getElementById('doneCaptureBtn');
+        acc = 0;
+        for (let i = 255; i >= 0; i--) {
+          acc += hist[i];
+          if (acc >= total * 0.20) {
+            whitePoint = i;
+            break;
+          }
+        }
 
-      const backToHomeBtn = document.getElementById('backToHomeBtn');
-      const reviewCollectionTitleInput = document.getElementById('reviewCollectionTitleInput');
-      const addMorePagesBtn = document.getElementById('addMorePagesBtn');
-      const reviewPageSummary = document.getElementById('reviewPageSummary');
-      const downloadAllImagesBtn = document.getElementById('downloadAllImagesBtn');
-      const exportPdfBtn = document.getElementById('exportPdfBtn');
-      const reviewPagesGrid = document.getElementById('reviewPagesGrid');
+        if (whitePoint <= blackPoint + 25) {
+          blackPoint = 40;
+          whitePoint = 215;
+        }
 
-      const pageModal = document.getElementById('pageModal');
-      const modalPageLabel = document.getElementById('modalPageLabel');
-      const modalPageImage = document.getElementById('modalPageImage');
-      const modalDownloadBtn = document.getElementById('modalDownloadBtn');
-      const closeModalBtn = document.getElementById('closeModalBtn');
+        const range = whitePoint - blackPoint;
 
-      const toast = document.getElementById('toast');
-      const toastText = document.getElementById('toastText');
-      let toastTimeout = null;
+        for (let i = 0, p = 0; i < lumBuffer.length; i++, p += 4) {
+          const origLum = Math.max(1, lumBuffer[i]);
+          let targetLum = ((origLum - blackPoint) * 255) / range;
+          if (targetLum < 0) targetLum = 0;
+          else if (targetLum > 255) targetLum = 255;
 
-      /* -------------------------------------------------------------------
-       * 3. INDEXEDDB PERSISTENCE LAYER
-       * ------------------------------------------------------------------- */
-      function initDatabase() {
-        return new Promise((resolve, reject) => {
-          const request = indexedDB.open(DB_NAME, DB_VERSION);
+          const norm = targetLum / 255;
+          const curved = norm < 0.5
+            ? 2 * norm * norm
+            : 1 - Math.pow(-2 * norm + 2, 2) / 2;
 
-          request.onupgradeneeded = (event) => {
-            const database = event.target.result;
-            if (!database.objectStoreNames.contains(STORE_NAME)) {
-              database.createObjectStore(STORE_NAME, { keyPath: 'id' });
-            }
+          // Blend original color with luminance-adjusted color so natural hues remain intact
+          const gain = (curved * 255) / origLum;
+          const blend = 0.65;
+          const factor = (1 - blend) + blend * gain;
+
+          dstData[p] = Math.min(255, Math.max(0, Math.round(warpedBuffer[p] * factor)));
+          dstData[p + 1] = Math.min(255, Math.max(0, Math.round(warpedBuffer[p + 1] * factor)));
+          dstData[p + 2] = Math.min(255, Math.max(0, Math.round(warpedBuffer[p + 2] * factor)));
+          dstData[p + 3] = 255;
+        }
+
+        captureCtx.putImageData(dstImageData, 0, 0);
+        return captureCanvas.toDataURL('image/jpeg', 0.9);
+      }
           };
 
           request.onsuccess = (event) => {
@@ -1245,9 +1237,9 @@
         // Footer stamp
         ctx.fillStyle = '#555555';
         ctx.font = '15px monospace';
-        ctx.fillText(`AUTO-CROPPED GRAYSCALE ARCHIVE • PAGE ${pageNumber}`, 96, simCanvas.height - 95);
+        ctx.fillText(`AUTO-CROPPED FULL-COLOR ARCHIVE • PAGE ${pageNumber}`, 96, simCanvas.height - 95);
 
-        const dataUrl = simCanvas.toDataURL('image/jpeg', 0.88);
+        const dataUrl = simCanvas.toDataURL('image/jpeg', 0.9);
         col.pages.push({
           id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
           dataUrl,
@@ -1311,7 +1303,7 @@
 
         reviewCollectionTitleInput.value = col.name;
         const count = col.pages.length;
-        reviewPageSummary.textContent = `${count} ${count === 1 ? 'PAGE' : 'PAGES'} • GRAYSCALE B&W`;
+        reviewPageSummary.textContent = `${count} ${count === 1 ? 'PAGE' : 'PAGES'} • FULL COLOR`;
 
         if (count === 0) {
           reviewPagesGrid.innerHTML = `
@@ -1609,6 +1601,9 @@
 
       // Bootstrap application on load
       window.addEventListener('DOMContentLoaded', async () => {
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
         try {
           await initDatabase();
         } catch (e) {
