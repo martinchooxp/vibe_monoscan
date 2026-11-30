@@ -1,21 +1,36 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
+  <!--
+    =========================================================================
+    MonoScan — Minimalist Grayscale-UI Mobile-First Document Scanner
+    =========================================================================
+    Attribution & License Notice:
+    The automatic document detection & perspective cropping pipeline—including
+    720px longest-side normalized analysis, 2D One Euro Filter live corner
+    smoothing, gradient-based EdgeSnapCornerRefiner (raster gradient normal
+    IRLS line-fitting), quadrilateral plausibility checks (area, convexity,
+    pinch/skew angle bounds, border-clipping guard), and bilinear projective
+    homography warping—is modeled after MakeACopy by egdels:
+    https://github.com/egdels/makeacopy
+    Licensed under the Apache License, Version 2.0.
+    =========================================================================
+  -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#050505" />
   <link rel="manifest" href="manifest.json" />
-  <title>SCANNER — Minimalist Grayscale Document Scanner</title>
-  
+  <title>MonoScan — Document Scanner</title>
+
   <!-- Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-  
+
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  
-  <!-- jsPDF for Multi-page PDF Export -->
+
+  <!-- jsPDF for Single & Multi-page PDF Export -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
   <script>
@@ -45,11 +60,11 @@
           }
         }
       }
-    }
+    };
   </script>
 
   <style>
-    /* Base mobile-first constraints & strict grayscale enforcement */
+    /* Mobile-first viewport lock & strict grayscale UI chrome */
     * {
       -webkit-tap-highlight-color: transparent;
       user-select: none;
@@ -71,7 +86,6 @@
       font-family: 'Inter', sans-serif;
     }
 
-    /* Subtle scrollbar for collections & review grids */
     ::-webkit-scrollbar {
       width: 4px;
       height: 4px;
@@ -83,7 +97,7 @@
       background: #2A2A2A;
     }
 
-    /* Shutter flash animation */
+    /* Shutter capture flash feedback */
     @keyframes shutterFlash {
       0% { opacity: 0.92; }
       100% { opacity: 0; }
@@ -92,7 +106,7 @@
       animation: shutterFlash 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
 
-    /* Shutter tactile press */
+    /* Tactile shutter press */
     .shutter-btn:active .shutter-inner {
       transform: scale(0.88);
       background-color: #D9D9D9;
@@ -101,7 +115,7 @@
       transition: transform 110ms ease, background-color 110ms ease;
     }
 
-    /* Full-bleed camera feed in natural full color (no grayscale filter) */
+    /* Full-color natural camera feed (never grayscale filtered) */
     #cameraVideo {
       object-fit: cover;
     }
@@ -112,12 +126,12 @@
   <!-- ===================================================================== -->
   <!-- VIEW 1: HOME / COLLECTIONS SCREEN                                     -->
   <!-- ===================================================================== -->
-  <section id="homeView" class="flex flex-col w-full h-[100dvh] max-w-2xl mx-auto bg-mono-950 border-x border-mono-800/60">
-    <!-- Header -->
+  <section id="homeView" class="flex flex-col w-full h-[100dvh] max-w-2xl mx-auto bg-mono-950 border-x border-mono-800">
+    <!-- Top Header -->
     <header class="flex items-center justify-between px-5 py-4 border-b border-mono-800 bg-mono-950 shrink-0">
       <div class="flex items-center gap-2.5">
         <div class="w-3 h-3 bg-mono-50"></div>
-        <h1 class="text-sm font-bold tracking-[0.22em] uppercase text-mono-50">SCANNER</h1>
+        <h1 class="text-sm font-bold tracking-[0.22em] uppercase text-mono-50">MONOSCAN</h1>
       </div>
       <span id="totalStorageBadge" class="font-mono text-[11px] text-mono-400 tracking-wider uppercase">
         0 COLLECTIONS
@@ -125,9 +139,9 @@
     </header>
 
     <!-- Primary Action: Zero-Friction New Collection -->
-    <div class="p-5 border-b border-mono-800 bg-mono-900/50 shrink-0">
-      <button id="newCollectionBtn"
-        class="w-full py-4 px-5 bg-mono-50 hover:bg-mono-200 active:bg-mono-300 text-mono-950 font-semibold text-sm tracking-[0.14em] uppercase rounded-sm flex items-center justify-center gap-3 transition-colors shadow-sm">
+    <div class="p-5 border-b border-mono-800 bg-mono-900 shrink-0">
+      <button id="newCollectionBtn" type="button"
+        class="w-full py-4 px-5 bg-mono-50 hover:bg-mono-200 active:bg-mono-300 text-mono-950 font-semibold text-sm tracking-[0.14em] uppercase rounded-sm flex items-center justify-center gap-3 transition-colors">
         <svg class="w-4 h-4 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <line x1="12" y1="5" x2="12" y2="19"></line>
           <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -141,231 +155,256 @@
 
     <!-- Collections List -->
     <div id="collectionsListContainer" class="flex-1 overflow-y-auto p-5 space-y-3">
-      <!-- Empty state injected via JS when no collections exist -->
+      <!-- Populated dynamically via JS -->
     </div>
+
+    <!-- Apache 2.0 Attribution Footer -->
+    <footer class="px-5 py-2.5 border-t border-mono-800 bg-mono-950 text-center shrink-0">
+      <p class="font-mono text-[10px] text-mono-500 tracking-wider uppercase">
+        AUTO-CROP &amp; EDGESNAP PIPELINE CREDITS:
+        <a href="https://github.com/egdels/makeacopy" target="_blank" rel="noopener noreferrer"
+           class="text-mono-300 hover:text-mono-50 underline underline-offset-2">
+          MAKEACOPY
+        </a>
+        (APACHE 2.0)
+      </p>
+    </footer>
   </section>
 
   <!-- ===================================================================== -->
   <!-- VIEW 2: LIVE CAMERA & ZERO-UI AUTO-CROP CAPTURE VIEW                  -->
   <!-- ===================================================================== -->
-  <section id="cameraView" class="hidden fixed inset-0 w-full h-[100dvh] bg-mono-950 flex flex-col justify-between z-30">
-    
-    <!-- Full-Bleed Camera Video Feed -->
-    <video id="cameraVideo" autoplay playsinline muted class="absolute inset-0 w-full h-full bg-mono-950"></video>
-
-    <!-- Real-Time Document Framing & Auto-Crop Overlay Canvas -->
-    <canvas id="crop-overlay" class="pointer-events-none absolute inset-0 w-full h-full z-[5]"></canvas>
-
-    <!-- Fallback / Desktop Simulation Layer (Shown only if camera is unavailable/denied) -->
-    <div id="cameraFallback" class="hidden absolute inset-0 w-full h-full bg-mono-900 flex flex-col items-center justify-center p-6 text-center z-10">
-      <div class="w-full max-w-sm border border-mono-700 bg-mono-950 p-6 rounded-sm space-y-5">
-        <div class="w-10 h-10 mx-auto border border-mono-600 flex items-center justify-center">
-          <svg class="w-5 h-5 text-mono-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-            <circle cx="12" cy="13" r="4"/>
-          </svg>
-        </div>
-        <div class="space-y-1.5">
-          <h2 class="text-xs font-bold tracking-[0.18em] uppercase text-mono-100">CAMERA UNAVAILABLE</h2>
-          <p id="fallbackReasonText" class="text-xs text-mono-400 leading-relaxed">
-            Camera access was blocked or no hardware camera was detected. Use a sample document page or upload an image to test auto-crop.
-          </p>
-        </div>
-        <div class="space-y-2.5 pt-1">
-          <button id="simulatePageBtn"
-            class="w-full py-3 px-4 bg-mono-50 hover:bg-mono-200 text-mono-950 font-mono text-xs font-bold tracking-wider uppercase rounded-sm transition-colors">
-            CAPTURE SIMULATED PAGE
-          </button>
-          <label class="block w-full py-3 px-4 border border-mono-700 hover:border-mono-500 text-mono-200 font-mono text-xs tracking-wider uppercase rounded-sm cursor-pointer transition-colors">
-            IMPORT IMAGE FILE
-            <input id="fallbackFileInput" type="file" accept="image/*" multiple class="hidden" />
-          </label>
-        </div>
-      </div>
-    </div>
-
-    <!-- Shutter Flash Overlay -->
-    <div id="shutterFlash" class="pointer-events-none fixed inset-0 bg-mono-50 opacity-0 z-40"></div>
-
-    <!-- Minimal Top HUD (Flat monochrome bar, zero gradient fade) -->
-    <div class="relative z-20 flex items-center justify-between px-4 py-3.5 bg-mono-950 border-b border-mono-800 shrink-0">
-      <button id="cancelCameraBtn"
-        class="px-3 py-2 text-mono-200 hover:text-mono-50 font-mono text-xs tracking-wider uppercase flex items-center gap-1.5 bg-mono-900 border border-mono-800 rounded-sm">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-        <span>EXIT</span>
+  <section id="cameraView" class="hidden flex-col w-full h-[100dvh] bg-mono-950 relative overflow-hidden">
+    <!-- Top Solid Monochrome Viewfinder Bar (No Gradient Fades) -->
+    <header class="flex items-center justify-between px-4 py-3 bg-mono-950 border-b border-mono-800 z-20 shrink-0">
+      <button id="cancelCameraBtn" type="button"
+        class="px-3 py-2 bg-mono-900 hover:bg-mono-800 active:bg-mono-700 text-mono-200 border border-mono-800 font-mono text-xs tracking-wider uppercase rounded-sm transition-colors">
+        CANCEL
       </button>
 
-      <div class="px-3 py-1.5 bg-mono-900 border border-mono-800 rounded-sm">
-        <span id="activeCameraCollectionName" class="font-mono text-xs font-medium text-mono-100 tracking-wider uppercase">
+      <div class="flex flex-col items-center min-w-0 px-2">
+        <span id="activeCameraCollectionName"
+          class="font-mono text-xs font-bold tracking-[0.14em] uppercase text-mono-100 truncate max-w-[180px]">
           COLLECTION 01
+        </span>
+        <span class="font-mono text-[10px] text-mono-400 tracking-widest uppercase">
+          AUTO-CROP READY
         </span>
       </div>
 
-      <!-- Subtle upload trigger even when camera is active -->
-      <label title="Import Image"
-        class="p-2 text-mono-200 hover:text-mono-50 bg-mono-900 border border-mono-800 rounded-sm cursor-pointer">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-          <polyline points="17 8 12 3 7 8"/>
-          <line x1="12" y1="3" x2="12" y2="15"/>
-        </svg>
-        <input id="cameraUploadInput" type="file" accept="image/*" multiple class="hidden" />
+      <!-- Import Photo Trigger inside Camera Bar -->
+      <label for="cameraUploadInput"
+        class="px-3 py-2 bg-mono-900 hover:bg-mono-800 active:bg-mono-700 text-mono-200 border border-mono-800 font-mono text-xs tracking-wider uppercase rounded-sm cursor-pointer transition-colors">
+        IMPORT
       </label>
+      <input id="cameraUploadInput" type="file" accept="image/*" multiple class="hidden" />
+    </header>
+
+    <!-- Full-Bleed Live Viewfinder Stage -->
+    <div class="relative flex-1 w-full bg-black overflow-hidden">
+      <!-- Natural Full-Color Rear Camera Video -->
+      <video id="cameraVideo" autoplay playsinline muted class="w-full h-full block"></video>
+
+      <!-- Real-Time Framing / Auto-Crop Quadrilateral Overlay -->
+      <canvas id="crop-overlay" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
+
+      <!-- Shutter Flash Overlay -->
+      <div id="shutterFlash" class="absolute inset-0 bg-white opacity-0 pointer-events-none z-20"></div>
+
+      <!-- Fallback Panel when Camera Permission/HTTPS is Unavailable -->
+      <div id="cameraFallback"
+        class="hidden absolute inset-0 bg-mono-950 z-20 flex flex-col items-center justify-center p-6 text-center">
+        <div class="w-full max-w-sm border border-mono-800 bg-mono-900 p-6 rounded-sm space-y-4">
+          <div class="w-10 h-10 mx-auto border border-mono-700 flex items-center justify-center font-mono text-sm text-mono-300">
+            !
+          </div>
+          <h2 class="font-mono text-xs font-bold tracking-[0.18em] uppercase text-mono-100">
+            CAMERA STREAM UNAVAILABLE
+          </h2>
+          <p id="fallbackReasonText" class="text-xs text-mono-400 leading-relaxed">
+            Camera requires HTTPS or permission. You can test the auto-crop pipeline with a simulated sheet or import images.
+          </p>
+          <div class="pt-2 space-y-2.5">
+            <button id="simulatePageBtn" type="button"
+              class="w-full py-3.5 px-4 bg-mono-50 hover:bg-mono-200 text-mono-950 font-mono text-xs font-bold tracking-widest uppercase rounded-sm transition-colors">
+              SCAN SAMPLE DOCUMENT
+            </button>
+            <label for="fallbackFileInput"
+              class="block w-full py-3.5 px-4 bg-mono-950 hover:bg-mono-800 text-mono-200 border border-mono-700 font-mono text-xs font-bold tracking-widest uppercase rounded-sm cursor-pointer transition-colors">
+              IMPORT IMAGE FILES
+            </label>
+            <input id="fallbackFileInput" type="file" accept="image/*" multiple class="hidden" />
+          </div>
+        </div>
+      </div>
     </div>
 
-    <!-- Bottom Minimal Control Bar (Flat monochrome bar, zero gradient fade) -->
-    <div class="relative z-20 px-5 pt-5 pb-7 bg-mono-950 border-t border-mono-800 shrink-0">
-      <div class="max-w-md mx-auto flex items-center justify-between gap-4">
-        
-        <!-- Left: Page Counter Badge + Subtle Thumbnail -->
-        <div class="w-28 flex items-center gap-2.5">
-          <button id="lastPageThumbWrapper" type="button" disabled title="Preview Last Scan"
-            class="w-9 h-12 bg-mono-900 border border-mono-700 enabled:hover:border-mono-300 enabled:active:scale-95 rounded-sm overflow-hidden shrink-0 flex items-center justify-center transition-all disabled:cursor-default">
-            <img id="lastPageThumb" src="" alt="" class="hidden w-full h-full object-cover" />
-            <span id="emptyThumbDash" class="font-mono text-[10px] text-mono-600">—</span>
+    <!-- Bottom Solid Monochrome Viewfinder Control Bar (No Gradient Fades) -->
+    <footer class="bg-mono-950 border-t border-mono-800 px-5 py-4 z-20 shrink-0">
+      <div class="max-w-lg mx-auto grid grid-cols-3 items-center">
+        <!-- Left: Last Scan Thumbnail (Tap for Immediate In-Camera Preview) -->
+        <div class="flex items-center justify-start">
+          <button id="lastPageThumbWrapper" type="button" title="Preview Last Scan"
+            class="relative w-12 h-16 bg-mono-900 border border-mono-700 hover:border-mono-400 rounded-sm overflow-hidden flex items-center justify-center transition-colors">
+            <img id="lastPageThumb" src="" alt="Last captured page" class="hidden w-full h-full object-cover" />
+            <span id="emptyThumbDash" class="font-mono text-xs text-mono-600">—</span>
           </button>
-          <div class="flex flex-col">
+          <div class="ml-3 flex flex-col">
             <span id="cameraPageCountNum" class="font-mono text-base font-bold text-mono-50 leading-none">0</span>
-            <span id="cameraPageCountLabel" class="font-mono text-[10px] text-mono-400 tracking-wider uppercase mt-1">PAGES</span>
+            <span id="cameraPageCountLabel" class="font-mono text-[10px] text-mono-400 tracking-widest uppercase mt-1">PAGES</span>
           </div>
         </div>
 
-        <!-- Center: Large Circular Grayscale Shutter Button -->
-        <button id="shutterBtn" aria-label="Capture Page"
-          class="shutter-btn relative w-20 h-20 rounded-full border-2 border-mono-100 p-1.5 flex items-center justify-center bg-mono-900 focus:outline-none">
-          <div class="shutter-inner w-full h-full rounded-full bg-mono-50"></div>
-        </button>
-
-        <!-- Right: DONE Button -->
-        <div class="w-28 flex justify-end">
-          <button id="doneCaptureBtn" disabled
-            class="px-4 py-3 rounded-sm font-mono text-xs font-bold tracking-[0.14em] uppercase transition-all border
-                   disabled:bg-mono-900/60 disabled:text-mono-600 disabled:border-mono-800 disabled:cursor-not-allowed
-                   enabled:bg-mono-50 enabled:text-mono-950 enabled:border-mono-50 enabled:hover:bg-mono-200 enabled:active:scale-95">
-            DONE
+        <!-- Center: Zero-UI Tactile Shutter Button -->
+        <div class="flex items-center justify-center">
+          <button id="shutterBtn" type="button" aria-label="Capture Page"
+            class="shutter-btn w-[74px] h-[74px] rounded-full border-2 border-mono-50 p-1.5 flex items-center justify-center bg-mono-950">
+            <div class="shutter-inner w-full h-full rounded-full bg-mono-50"></div>
           </button>
         </div>
 
+        <!-- Right: DONE Button -->
+        <div class="flex items-center justify-end">
+          <button id="doneCaptureBtn" type="button"
+            class="px-5 py-3.5 bg-mono-50 hover:bg-mono-200 active:bg-mono-300 text-mono-950 font-mono text-xs font-bold tracking-[0.16em] uppercase rounded-sm transition-colors">
+            DONE
+          </button>
+        </div>
       </div>
-    </div>
+    </footer>
   </section>
 
   <!-- ===================================================================== -->
-  <!-- VIEW 3: COLLECTION REVIEW & EXPORT SCREEN                             -->
+  <!-- VIEW 3: COLLECTION REVIEW & EXPORT GRID                               -->
   <!-- ===================================================================== -->
-  <section id="reviewView" class="hidden flex-col w-full h-[100dvh] max-w-2xl mx-auto bg-mono-950 border-x border-mono-800/60">
-    
-    <!-- Top Header -->
-    <header class="flex items-center justify-between px-4 py-3.5 border-b border-mono-800 bg-mono-950 shrink-0 gap-2">
-      <button id="backToHomeBtn"
-        class="px-3 py-2 text-mono-300 hover:text-mono-50 font-mono text-xs tracking-wider uppercase flex items-center gap-1.5 border border-mono-800 hover:border-mono-600 rounded-sm transition-colors">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-        <span>COLLECTIONS</span>
+  <section id="reviewView" class="hidden flex-col w-full h-[100dvh] max-w-2xl mx-auto bg-mono-950 border-x border-mono-800">
+    <!-- Top Bar: Back, Editable Collection Title, + Scan More -->
+    <header class="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-mono-800 bg-mono-950 shrink-0">
+      <button id="backToHomeBtn" type="button"
+        class="px-3 py-2 bg-mono-900 hover:bg-mono-800 text-mono-200 border border-mono-800 font-mono text-xs tracking-wider uppercase rounded-sm shrink-0 transition-colors">
+        ← LIST
       </button>
 
-      <div class="flex-1 min-w-0 px-2 text-center">
-        <input id="reviewCollectionTitleInput" type="text" maxlength="40"
-          class="w-full bg-transparent text-center font-mono text-xs font-bold tracking-[0.14em] uppercase text-mono-50 border-b border-transparent hover:border-mono-700 focus:border-mono-300 focus:outline-none py-1 truncate"
-          value="COLLECTION 01" />
-      </div>
+      <input id="reviewCollectionTitleInput" type="text" value="COLLECTION 01" aria-label="Collection Name"
+        class="flex-1 min-w-0 bg-mono-900 border border-mono-800 focus:border-mono-400 focus:outline-none px-3 py-2 font-mono text-xs font-bold tracking-wider uppercase text-mono-50 text-center rounded-sm" />
 
-      <button id="addMorePagesBtn"
-        class="px-3 py-2 bg-mono-900 hover:bg-mono-800 text-mono-50 font-mono text-xs tracking-wider uppercase border border-mono-700 rounded-sm transition-colors shrink-0">
-        + ADD PAGES
+      <button id="addMorePagesBtn" type="button"
+        class="px-3 py-2 bg-mono-50 hover:bg-mono-200 text-mono-950 font-mono text-xs font-bold tracking-wider uppercase rounded-sm shrink-0 transition-colors">
+        + SCAN
       </button>
     </header>
 
-    <!-- Sub-bar: Page Summary & Export Actions -->
-    <div class="px-5 py-3 border-b border-mono-800 bg-mono-900/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
-      <span id="reviewPageSummary" class="font-mono text-xs text-mono-400 uppercase tracking-wider">
-        0 PAGES • FULL COLOR
+    <!-- Subheader Summary -->
+    <div class="px-5 py-2.5 border-b border-mono-800 bg-mono-900 flex items-center justify-between shrink-0">
+      <span id="reviewPageSummary" class="font-mono text-[11px] text-mono-300 tracking-widest uppercase">
+        0 PAGES SCANNED
       </span>
-
-      <div class="flex items-center gap-2">
-        <button id="downloadAllImagesBtn"
-          class="px-3 py-2 border border-mono-700 hover:border-mono-400 text-mono-200 hover:text-mono-50 font-mono text-[11px] font-medium tracking-wider uppercase rounded-sm transition-colors">
-          SAVE JPG
-        </button>
-        <button id="downloadAllPngBtn"
-          class="px-3 py-2 border border-mono-700 hover:border-mono-400 text-mono-200 hover:text-mono-50 font-mono text-[11px] font-medium tracking-wider uppercase rounded-sm transition-colors">
-          SAVE PNG
-        </button>
-        <button id="exportPdfBtn"
-          class="px-4 py-2 bg-mono-50 hover:bg-mono-200 active:bg-mono-300 text-mono-950 font-mono text-[11px] font-bold tracking-wider uppercase rounded-sm transition-colors flex items-center gap-1.5">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          <span>EXPORT PDF</span>
-        </button>
-      </div>
+      <span class="font-mono text-[10px] text-mono-500 tracking-wider uppercase">
+        TAP PAGE TO INSPECT
+      </span>
     </div>
 
-    <!-- Pages Grid -->
-    <div id="reviewPagesGrid" class="flex-1 overflow-y-auto p-5 grid grid-cols-2 sm:grid-cols-3 gap-4 content-start">
+    <!-- Scanned Pages Thumbnail Grid -->
+    <div id="reviewPagesGrid" class="flex-1 overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 gap-3.5 content-start">
       <!-- Page cards injected via JS -->
     </div>
+
+    <!-- Bottom Export Action Bar: Save PNG, Save JPG, Export PDF -->
+    <footer class="p-4 border-t border-mono-800 bg-mono-950 shrink-0 space-y-2.5">
+      <div class="grid grid-cols-3 gap-2.5">
+        <button id="downloadAllPngBtn" type="button"
+          class="py-3.5 px-3 bg-mono-900 hover:bg-mono-800 active:bg-mono-700 text-mono-100 border border-mono-700 font-mono text-xs font-bold tracking-wider uppercase rounded-sm transition-colors">
+          SAVE PNG
+        </button>
+        <button id="downloadAllImagesBtn" type="button"
+          class="py-3.5 px-3 bg-mono-900 hover:bg-mono-800 active:bg-mono-700 text-mono-100 border border-mono-700 font-mono text-xs font-bold tracking-wider uppercase rounded-sm transition-colors">
+          SAVE JPG
+        </button>
+        <button id="exportPdfBtn" type="button"
+          class="py-3.5 px-3 bg-mono-50 hover:bg-mono-200 active:bg-mono-300 text-mono-950 font-mono text-xs font-bold tracking-wider uppercase rounded-sm transition-colors">
+          EXPORT PDF
+        </button>
+      </div>
+      <p class="text-center font-mono text-[10px] text-mono-500 tracking-wider uppercase">
+        PROJECTIVE WARP &amp; EDGESNAP CREDITS:
+        <a href="https://github.com/egdels/makeacopy" target="_blank" rel="noopener noreferrer"
+           class="text-mono-300 hover:text-mono-50 underline underline-offset-2">
+          MAKEACOPY
+        </a>
+        (APACHE 2.0)
+      </p>
+    </footer>
   </section>
 
   <!-- ===================================================================== -->
-  <!-- LIGHTBOX / FULL PAGE PREVIEW MODAL (MINIMALIST MONOCHROME)            -->
+  <!-- MODAL: FULL-COLOR PAGE PREVIEW & DIRECT EXPORT (IN-CAMERA OR REVIEW)  -->
   <!-- ===================================================================== -->
-  <div id="pageModal" class="hidden fixed inset-0 z-50 bg-mono-950/95 backdrop-blur-sm flex flex-col">
-    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 border-b border-mono-800">
-      <span id="modalPageLabel" class="font-mono text-xs tracking-widest uppercase text-mono-200 truncate">PAGE 01</span>
-      <div class="flex items-center gap-2 shrink-0">
-        <button id="modalDownloadPngBtn"
-          class="px-3 py-1.5 border border-mono-700 hover:border-mono-400 text-mono-100 font-mono text-xs uppercase rounded-sm">
+  <div id="pageModal" class="hidden fixed inset-0 z-50 bg-mono-950 flex flex-col">
+    <!-- Modal Header -->
+    <header class="flex items-center justify-between px-4 py-3.5 border-b border-mono-800 bg-mono-950 shrink-0">
+      <span id="modalPageLabel" class="font-mono text-xs font-bold tracking-[0.16em] uppercase text-mono-100">
+        PAGE 01 / 01
+      </span>
+      <button id="closeModalBtn" type="button"
+        class="px-4 py-2 bg-mono-50 hover:bg-mono-200 text-mono-950 font-mono text-xs font-bold tracking-wider uppercase rounded-sm transition-colors">
+        KEEP SCANNING
+      </button>
+    </header>
+
+    <!-- Full-Color Scanned Image Viewport -->
+    <div class="flex-1 overflow-auto p-4 flex items-center justify-center bg-black">
+      <img id="modalPageImage" src="" alt="Full resolution scan preview"
+        class="max-w-full max-h-full object-contain border border-mono-800" />
+    </div>
+
+    <!-- Modal Export & Delete Actions -->
+    <footer class="p-4 border-t border-mono-800 bg-mono-950 shrink-0">
+      <div class="max-w-lg mx-auto grid grid-cols-4 gap-2">
+        <button id="modalDownloadPngBtn" type="button"
+          class="py-3.5 px-2 bg-mono-900 hover:bg-mono-800 text-mono-100 border border-mono-700 font-mono text-xs font-bold tracking-wider uppercase rounded-sm transition-colors">
           PNG
         </button>
-        <button id="modalDownloadBtn"
-          class="px-3 py-1.5 border border-mono-700 hover:border-mono-400 text-mono-100 font-mono text-xs uppercase rounded-sm">
+        <button id="modalDownloadBtn" type="button"
+          class="py-3.5 px-2 bg-mono-900 hover:bg-mono-800 text-mono-100 border border-mono-700 font-mono text-xs font-bold tracking-wider uppercase rounded-sm transition-colors">
           JPG
         </button>
-        <button id="modalExportPdfBtn"
-          class="hidden px-3 py-1.5 border border-mono-700 hover:border-mono-400 text-mono-100 font-mono text-xs uppercase rounded-sm">
+        <button id="modalExportPdfBtn" type="button"
+          class="py-3.5 px-2 bg-mono-50 hover:bg-mono-200 text-mono-950 font-mono text-xs font-bold tracking-wider uppercase rounded-sm transition-colors">
           PDF
         </button>
-        <button id="modalDeleteBtn"
-          class="hidden px-3 py-1.5 border border-mono-800 hover:border-mono-500 text-mono-300 hover:text-mono-50 font-mono text-xs uppercase rounded-sm">
+        <button id="modalDeleteBtn" type="button"
+          class="py-3.5 px-2 bg-mono-950 hover:bg-mono-800 text-mono-300 border border-mono-800 font-mono text-xs font-bold tracking-wider uppercase rounded-sm transition-colors">
           DELETE
         </button>
-        <button id="closeModalBtn"
-          class="px-3 py-1.5 bg-mono-50 text-mono-950 font-mono text-xs font-bold uppercase rounded-sm">
-          CLOSE
-        </button>
       </div>
-    </div>
-    <div class="flex-1 overflow-auto p-6 flex items-center justify-center">
-      <img id="modalPageImage" src="" alt="Scanned Document Page" class="max-w-full max-h-full border border-mono-800 shadow-2xl object-contain" />
-    </div>
+    </footer>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- TOAST NOTIFICATION (NON-INTRUSIVE MONOCHROME)                         -->
+  <!-- NON-INTRUSIVE MONOCHROME TOAST NOTIFICATION                           -->
   <!-- ===================================================================== -->
-  <div id="toast" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200">
-    <div id="toastText" class="px-4 py-2 bg-mono-900 border border-mono-600 text-mono-50 font-mono text-xs tracking-wider uppercase rounded-sm shadow-lg whitespace-nowrap">
-      SAVED
-    </div>
+  <div id="toast"
+    class="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-mono-900 border border-mono-600 text-mono-50 font-mono text-[11px] tracking-widest uppercase rounded-sm pointer-events-none opacity-0 transition-opacity duration-200">
+    <span id="toastText">SAVED</span>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- APPLICATION LOGIC (INDEXEDDB + REAL-TIME CV AUTO-CROP + PDF ENGINE)   -->
+  <!-- APPLICATION LOGIC                                                     -->
   <!-- ===================================================================== -->
   <script>
     (function () {
+      'use strict';
+
       /* -------------------------------------------------------------------
-       * 1. STATE & DOM ELEMENT REFERENCES
+       * 1. CONSTANTS & STATE
        * ------------------------------------------------------------------- */
       const DB_NAME = 'MonoScanDB';
       const DB_VERSION = 1;
       const STORE_NAME = 'collections';
+
+      // MakeACopy-aligned inference & output resolution limits
+      const MAX_ANALYSIS_EDGE = 720;
+      const MAX_OUTPUT_EDGE = 2000;
 
       let db = null;
       let collections = [];
@@ -375,10 +414,13 @@
       let latestDetectedQuad = null;
       let smoothedQuad = null;
       let quadConfidence = 0;
+      let stableFramesCount = 0;
       let toastTimeout = null;
       let isCreatingCollection = false;
+      let modalPageIndex = -1;
+      let modalOpenedFromCamera = false;
 
-      // Offscreen canvases for background CV detection & high-res capture
+      // Offscreen canvases for 720px analysis & full-res projective warp
       const cvCanvas = document.createElement('canvas');
       const cvCtx = cvCanvas.getContext('2d', { willReadFrequently: true });
 
@@ -390,12 +432,12 @@
       const cameraView = document.getElementById('cameraView');
       const reviewView = document.getElementById('reviewView');
 
-      // Home View Elements
+      // Home Elements
       const newCollectionBtn = document.getElementById('newCollectionBtn');
       const totalStorageBadge = document.getElementById('totalStorageBadge');
       const collectionsListContainer = document.getElementById('collectionsListContainer');
 
-      // Camera View Elements
+      // Camera Elements
       const cameraVideo = document.getElementById('cameraVideo');
       const cropOverlayCanvas = document.getElementById('crop-overlay');
       const cropOverlayCtx = cropOverlayCanvas.getContext('2d');
@@ -415,17 +457,17 @@
       const shutterBtn = document.getElementById('shutterBtn');
       const doneCaptureBtn = document.getElementById('doneCaptureBtn');
 
-      // Review View Elements
+      // Review Elements
       const backToHomeBtn = document.getElementById('backToHomeBtn');
       const reviewCollectionTitleInput = document.getElementById('reviewCollectionTitleInput');
       const addMorePagesBtn = document.getElementById('addMorePagesBtn');
       const reviewPageSummary = document.getElementById('reviewPageSummary');
-      const downloadAllImagesBtn = document.getElementById('downloadAllImagesBtn');
       const downloadAllPngBtn = document.getElementById('downloadAllPngBtn');
+      const downloadAllImagesBtn = document.getElementById('downloadAllImagesBtn');
       const exportPdfBtn = document.getElementById('exportPdfBtn');
       const reviewPagesGrid = document.getElementById('reviewPagesGrid');
 
-      // Lightbox Modal Elements
+      // Modal Elements
       const pageModal = document.getElementById('pageModal');
       const modalPageLabel = document.getElementById('modalPageLabel');
       const modalPageImage = document.getElementById('modalPageImage');
@@ -440,7 +482,109 @@
       const toastText = document.getElementById('toastText');
 
       /* -------------------------------------------------------------------
-       * 2. SAFE STORAGE HELPERS (HANDLES RESTRICTED / SANDBOXED CONTEXTS)
+       * 2. ONE EURO FILTER (1D & 2D QUAD SMOOTHER) — MAKEACOPY LIVE TRACKING
+       * ------------------------------------------------------------------- */
+      class LowPassFilter {
+        constructor(alpha, initVal = 0) {
+          this.y = initVal;
+          this.s = initVal;
+          this.initialized = false;
+          this.setAlpha(alpha);
+        }
+
+        setAlpha(alpha) {
+          this.alpha = Math.min(1, Math.max(1e-4, alpha));
+        }
+
+        filter(value) {
+          if (!this.initialized) {
+            this.s = value;
+            this.initialized = true;
+          } else {
+            this.s = this.alpha * value + (1 - this.alpha) * this.s;
+          }
+          this.y = value;
+          return this.s;
+        }
+
+        lastValue() {
+          return this.y;
+        }
+
+        reset() {
+          this.initialized = false;
+        }
+      }
+
+      class OneEuroFilter1D {
+        constructor(minCutoff = 1.6, beta = 0.045, dCutoff = 1.0) {
+          this.minCutoff = minCutoff;
+          this.beta = beta;
+          this.dCutoff = dCutoff;
+          this.xFilter = new LowPassFilter(this.alpha(minCutoff));
+          this.dxFilter = new LowPassFilter(this.alpha(dCutoff));
+          this.lastTime = null;
+        }
+
+        alpha(cutoff, dt = 1 / 30) {
+          const tau = 1.0 / (2 * Math.PI * cutoff);
+          return 1.0 / (1.0 + tau / Math.max(1e-4, dt));
+        }
+
+        filter(value, timestampSec) {
+          let dt = 1 / 30;
+          if (this.lastTime !== null && timestampSec > this.lastTime) {
+            dt = Math.min(0.25, Math.max(1e-3, timestampSec - this.lastTime));
+          }
+          this.lastTime = timestampSec;
+
+          const dValue = this.xFilter.initialized
+            ? (value - this.xFilter.lastValue()) / dt
+            : 0;
+
+          this.dxFilter.setAlpha(this.alpha(this.dCutoff, dt));
+          const edValue = this.dxFilter.filter(dValue);
+
+          const cutoff = this.minCutoff + this.beta * Math.abs(edValue);
+          this.xFilter.setAlpha(this.alpha(cutoff, dt));
+          return this.xFilter.filter(value);
+        }
+
+        reset() {
+          this.xFilter.reset();
+          this.dxFilter.reset();
+          this.lastTime = null;
+        }
+      }
+
+      class OneEuroFilter2D {
+        constructor(minCutoff = 1.6, beta = 0.045, dCutoff = 1.0) {
+          this.filters = Array.from({ length: 4 }, () => ({
+            x: new OneEuroFilter1D(minCutoff, beta, dCutoff),
+            y: new OneEuroFilter1D(minCutoff, beta, dCutoff)
+          }));
+        }
+
+        filterQuad(quad, timestampMs) {
+          const tSec = timestampMs * 0.001;
+          return quad.map((pt, i) => ({
+            x: Math.min(1, Math.max(0, this.filters[i].x.filter(pt.x, tSec))),
+            y: Math.min(1, Math.max(0, this.filters[i].y.filter(pt.y, tSec)))
+          }));
+        }
+
+        reset() {
+          for (const pair of this.filters) {
+            pair.x.reset();
+            pair.y.reset();
+          }
+        }
+      }
+
+      const quadSmoother = new OneEuroFilter2D(1.6, 0.045, 1.0);
+
+      /* -------------------------------------------------------------------
+       * 3. SAFE STORAGE & INDEXEDDB PERSISTENCE
        * ------------------------------------------------------------------- */
       function readLocalStorageSafe(key) {
         try {
@@ -459,16 +603,12 @@
         }
       }
 
-      /* -------------------------------------------------------------------
-       * 3. INDEXEDDB PERSISTENCE LAYER
-       * ------------------------------------------------------------------- */
       function initDatabase() {
         return new Promise((resolve, reject) => {
           if (!('indexedDB' in window) || !window.indexedDB) {
             reject(new Error('IndexedDB unavailable'));
             return;
           }
-
           let request;
           try {
             request = window.indexedDB.open(DB_NAME, DB_VERSION);
@@ -476,21 +616,17 @@
             reject(err);
             return;
           }
-
           request.onupgradeneeded = (event) => {
             const database = event.target.result;
             if (!database.objectStoreNames.contains(STORE_NAME)) {
               database.createObjectStore(STORE_NAME, { keyPath: 'id' });
             }
           };
-
           request.onsuccess = (event) => {
             db = event.target.result;
             resolve(db);
           };
-
           request.onerror = (event) => {
-            console.warn('IndexedDB error:', event.target && event.target.error);
             reject(event.target ? event.target.error : new Error('IndexedDB open failed'));
           };
         });
@@ -609,6 +745,15 @@
       /* -------------------------------------------------------------------
        * 4. UI UTILITIES & VIEW NAVIGATION
        * ------------------------------------------------------------------- */
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
       function showToast(message) {
         if (!toast || !toastText) return;
         toastText.textContent = message;
@@ -618,7 +763,7 @@
         toastTimeout = setTimeout(() => {
           toast.classList.remove('opacity-100');
           toast.classList.add('opacity-0');
-        }, 2200);
+        }, 2000);
       }
 
       function switchView(viewName) {
@@ -660,7 +805,7 @@
       }
 
       /* -------------------------------------------------------------------
-       * 5. HOME / COLLECTIONS SCREEN RENDERING
+       * 5. HOME VIEW RENDERING
        * ------------------------------------------------------------------- */
       function renderHomeView() {
         const count = collections.length;
@@ -697,7 +842,6 @@
             <div data-id="${col.id}"
               class="collection-card group bg-mono-900 hover:bg-mono-850 border border-mono-800 hover:border-mono-600 rounded-sm p-3.5 flex items-center justify-between gap-3.5 transition-colors cursor-pointer">
               
-              <!-- Thumbnail Preview -->
               <div class="w-14 h-18 bg-mono-950 border border-mono-800 rounded-sm overflow-hidden shrink-0 flex items-center justify-center">
                 ${thumbSrc
                   ? `<img src="${thumbSrc}" alt="${escapeHtml(col.name)}" class="w-full h-full object-cover" />`
@@ -705,7 +849,6 @@
                 }
               </div>
 
-              <!-- Collection Metadata -->
               <div class="flex-1 min-w-0">
                 <h3 class="font-mono text-sm font-bold text-mono-100 uppercase tracking-wide truncate">
                   ${escapeHtml(col.name)}
@@ -717,15 +860,14 @@
                 </div>
               </div>
 
-              <!-- Quick Actions -->
               <div class="flex items-center gap-1.5 shrink-0">
                 ${pageCount > 0 ? `
-                  <button data-action="pdf" data-id="${col.id}" title="Export PDF"
+                  <button data-action="pdf" data-id="${col.id}" title="Export PDF" type="button"
                     class="px-2.5 py-2 bg-mono-950 hover:bg-mono-50 text-mono-300 hover:text-mono-950 border border-mono-700 hover:border-mono-50 font-mono text-[10px] font-bold tracking-wider uppercase rounded-sm transition-colors">
                     PDF
                   </button>
                 ` : ''}
-                <button data-action="delete" data-id="${col.id}" title="Delete Collection"
+                <button data-action="delete" data-id="${col.id}" title="Delete Collection" type="button"
                   class="p-2 bg-mono-950 hover:bg-mono-800 text-mono-500 hover:text-mono-100 border border-mono-800 rounded-sm transition-colors">
                   <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="3 6 5 6 21 6"></polyline>
@@ -739,7 +881,6 @@
           `;
         }).join('');
 
-        // Bind card clicks & action buttons
         collectionsListContainer.querySelectorAll('.collection-card').forEach(card => {
           card.addEventListener('click', async (e) => {
             const actionBtn = e.target.closest('button[data-action]');
@@ -773,7 +914,7 @@
       }
 
       /* -------------------------------------------------------------------
-       * 6. LIVE CAMERA & BACKGROUND ZERO-UI EDGE DETECTION LOOP
+       * 6. LIVE CAMERA & REAL-TIME CROP OVERLAY RENDERER
        * ------------------------------------------------------------------- */
       async function startCamera() {
         stopCamera();
@@ -781,6 +922,8 @@
         latestDetectedQuad = null;
         smoothedQuad = null;
         quadConfidence = 0;
+        stableFramesCount = 0;
+        quadSmoother.reset();
 
         const isSecure = window.isSecureContext ||
           location.protocol === 'https:' ||
@@ -845,16 +988,13 @@
         cameraVideo.srcObject = null;
       }
 
-      /**
-       * Clears the real-time framing overlay canvas.
-       */
       function clearCropOverlay() {
         if (!cropOverlayCanvas || !cropOverlayCtx) return;
         cropOverlayCtx.clearRect(0, 0, cropOverlayCanvas.width, cropOverlayCanvas.height);
       }
 
       /**
-       * Maps normalized [0..1] source video coordinates into CSS viewport coordinates
+       * Maps normalized [0..1] video coordinates to CSS viewport coordinates
        * accounting for `object-fit: cover` scaling and centering.
        */
       function mapNormalizedPointToViewport(pt, viewW, viewH, videoW, videoH) {
@@ -884,10 +1024,10 @@
       }
 
       /**
-       * Renders the real-time document framing/cropping overlay at 60fps:
-       * - When a document quadrilateral is detected: dims outside the quad, draws crisp
-       *   monochrome quadrilateral edges, corner L-brackets, and vertex handles.
-       * - When no document edges are locked yet: draws a subtle center framing guide.
+       * Renders the live framing/cropping overlay on `<canvas id="crop-overlay">`:
+       * - Outside dim mask + double-stroked monochrome edge lines + L-brackets + corner handles
+       *   when a plausible document quadrilateral is locked.
+       * - Minimal monochrome center framing guide when unlocked.
        */
       function renderCropOverlay() {
         if (!cropOverlayCanvas || !cropOverlayCtx) return;
@@ -913,8 +1053,9 @@
         if (smoothedQuad && quadConfidence >= 0.25 && videoW && videoH) {
           const pts = smoothedQuad.map(p => mapNormalizedPointToViewport(p, viewW, viewH, videoW, videoH));
           const alpha = Math.min(1, Math.max(0.35, quadConfidence));
+          const isStable = stableFramesCount >= 5;
 
-          // 1. Subtle dark mask outside the detected quadrilateral
+          // 1. Subtle dark mask outside detected document quadrilateral
           cropOverlayCtx.save();
           cropOverlayCtx.beginPath();
           cropOverlayCtx.rect(0, 0, viewW, viewH);
@@ -927,7 +1068,7 @@
           cropOverlayCtx.fill('evenodd');
           cropOverlayCtx.restore();
 
-          // 2. Crisp dark under-stroke + bright white quadrilateral border lines
+          // 2. Double-stroked monochrome quadrilateral edge lines
           cropOverlayCtx.save();
           cropOverlayCtx.beginPath();
           cropOverlayCtx.moveTo(pts[0].x, pts[0].y);
@@ -936,18 +1077,18 @@
           cropOverlayCtx.lineTo(pts[3].x, pts[3].y);
           cropOverlayCtx.closePath();
 
-          cropOverlayCtx.lineWidth = 3;
-          cropOverlayCtx.strokeStyle = `rgba(5, 5, 5, ${(0.65 * alpha).toFixed(3)})`;
+          cropOverlayCtx.lineWidth = isStable ? 3.5 : 3;
+          cropOverlayCtx.strokeStyle = `rgba(5, 5, 5, ${(0.72 * alpha).toFixed(3)})`;
           cropOverlayCtx.stroke();
 
-          cropOverlayCtx.lineWidth = 1.5;
-          cropOverlayCtx.strokeStyle = `rgba(250, 250, 250, ${(0.88 * alpha).toFixed(3)})`;
+          cropOverlayCtx.lineWidth = isStable ? 2.0 : 1.5;
+          cropOverlayCtx.strokeStyle = `rgba(250, 250, 250, ${(0.92 * alpha).toFixed(3)})`;
           cropOverlayCtx.stroke();
           cropOverlayCtx.restore();
 
-          // 3. High-contrast corner L-brackets & vertex nodes along quad edges
+          // 3. High-contrast corner L-brackets & vertex handles
           cropOverlayCtx.save();
-          const bracketLen = 22;
+          const bracketLen = isStable ? 26 : 22;
           for (let i = 0; i < 4; i++) {
             const curr = pts[i];
             const prev = pts[(i + 3) % 4];
@@ -968,17 +1109,15 @@
             const p2x = curr.x + (vNextX / lenNext) * segNext;
             const p2y = curr.y + (vNextY / lenNext) * segNext;
 
-            // Dark backing stroke for legibility over bright paper
             cropOverlayCtx.beginPath();
             cropOverlayCtx.moveTo(p1x, p1y);
             cropOverlayCtx.lineTo(curr.x, curr.y);
             cropOverlayCtx.lineTo(p2x, p2y);
-            cropOverlayCtx.lineWidth = 5;
+            cropOverlayCtx.lineWidth = 5.5;
             cropOverlayCtx.lineCap = 'square';
-            cropOverlayCtx.strokeStyle = `rgba(5, 5, 5, ${(0.85 * alpha).toFixed(3)})`;
+            cropOverlayCtx.strokeStyle = `rgba(5, 5, 5, ${(0.88 * alpha).toFixed(3)})`;
             cropOverlayCtx.stroke();
 
-            // Crisp white foreground bracket
             cropOverlayCtx.beginPath();
             cropOverlayCtx.moveTo(p1x, p1y);
             cropOverlayCtx.lineTo(curr.x, curr.y);
@@ -988,16 +1127,16 @@
             cropOverlayCtx.strokeStyle = `rgba(250, 250, 250, ${alpha.toFixed(3)})`;
             cropOverlayCtx.stroke();
 
-            // Corner handle square
+            const handleHalf = isStable ? 4.2 : 3.2;
             cropOverlayCtx.fillStyle = `rgba(250, 250, 250, ${alpha.toFixed(3)})`;
             cropOverlayCtx.strokeStyle = `rgba(5, 5, 5, ${alpha.toFixed(3)})`;
             cropOverlayCtx.lineWidth = 1.5;
-            cropOverlayCtx.fillRect(curr.x - 3.5, curr.y - 3.5, 7, 7);
-            cropOverlayCtx.strokeRect(curr.x - 3.5, curr.y - 3.5, 7, 7);
+            cropOverlayCtx.fillRect(curr.x - handleHalf, curr.y - handleHalf, handleHalf * 2, handleHalf * 2);
+            cropOverlayCtx.strokeRect(curr.x - handleHalf, curr.y - handleHalf, handleHalf * 2, handleHalf * 2);
           }
           cropOverlayCtx.restore();
         } else {
-          // Subtle fallback center framing guide when no document edges are locked yet
+          // Minimal center framing guide when unlocked
           const guideW = Math.min(viewW * 0.78, 420);
           const guideH = Math.min(viewH * 0.56, guideW * 1.38);
           const gx = (viewW - guideW) * 0.5;
@@ -1005,14 +1144,12 @@
           const arm = 22;
 
           cropOverlayCtx.save();
-          // Faint dashed perimeter
           cropOverlayCtx.setLineDash([4, 6]);
           cropOverlayCtx.lineWidth = 1;
           cropOverlayCtx.strokeStyle = 'rgba(250, 250, 250, 0.22)';
           cropOverlayCtx.strokeRect(gx, gy, guideW, guideH);
           cropOverlayCtx.setLineDash([]);
 
-          // Corner brackets
           const corners = [
             { x: gx, y: gy, dx: 1, dy: 1 },
             { x: gx + guideW, y: gy, dx: -1, dy: 1 },
@@ -1038,7 +1175,6 @@
             cropOverlayCtx.stroke();
           }
 
-          // Subtle center crosshair
           const cx = viewW * 0.5;
           const cy = viewH * 0.5;
           cropOverlayCtx.beginPath();
@@ -1056,8 +1192,8 @@
       }
 
       /**
-       * Runs document boundary detection on an offscreen low-res buffer (~180px wide)
-       * and renders the real-time framing/cropping overlay every animation frame.
+       * Runs throttled 720px live document detection + OneEuroFilter2D smoothing
+       * and renders the 60fps overlay.
        */
       function startBackgroundCVLoop() {
         let lastProcessTime = 0;
@@ -1065,25 +1201,38 @@
         function tick(timestamp) {
           if (!mediaStream) return;
 
-          if (timestamp - lastProcessTime > 70 && cameraVideo.readyState >= 2) {
+          if (timestamp - lastProcessTime > 75 && cameraVideo.readyState >= 2) {
             lastProcessTime = timestamp;
-            const quad = detectDocumentQuadFromSource(cameraVideo);
+            const quad = detectDocumentQuadFromSource(cameraVideo, MAX_ANALYSIS_EDGE);
+
             if (quad) {
-              latestDetectedQuad = quad;
-              if (!smoothedQuad) {
-                smoothedQuad = quad.map(p => ({ x: p.x, y: p.y }));
-              } else {
-                const alpha = 0.35;
+              const prevSmoothed = smoothedQuad ? smoothedQuad.map(p => ({ x: p.x, y: p.y })) : null;
+              smoothedQuad = quadSmoother.filterQuad(quad, timestamp);
+              latestDetectedQuad = smoothedQuad;
+              quadConfidence = Math.min(1, quadConfidence + 0.28);
+
+              if (prevSmoothed) {
+                let maxCornerShift = 0;
                 for (let i = 0; i < 4; i++) {
-                  smoothedQuad[i].x = smoothedQuad[i].x * (1 - alpha) + quad[i].x * alpha;
-                  smoothedQuad[i].y = smoothedQuad[i].y * (1 - alpha) + quad[i].y * alpha;
+                  const d = Math.hypot(
+                    smoothedQuad[i].x - prevSmoothed[i].x,
+                    smoothedQuad[i].y - prevSmoothed[i].y
+                  );
+                  if (d > maxCornerShift) maxCornerShift = d;
+                }
+                if (maxCornerShift < 0.008) {
+                  stableFramesCount = Math.min(30, stableFramesCount + 1);
+                } else {
+                  stableFramesCount = Math.max(0, stableFramesCount - 2);
                 }
               }
-              quadConfidence = Math.min(1, quadConfidence + 0.25);
             } else {
-              quadConfidence = Math.max(0, quadConfidence - 0.15);
+              quadConfidence = Math.max(0, quadConfidence - 0.16);
+              stableFramesCount = 0;
               if (quadConfidence === 0) {
                 smoothedQuad = null;
+                latestDetectedQuad = null;
+                quadSmoother.reset();
               }
             }
           }
@@ -1095,17 +1244,324 @@
         cvLoopId = requestAnimationFrame(tick);
       }
 
+      /* -------------------------------------------------------------------
+       * 7. MAKEACOPY-INSPIRED DOCUMENT QUAD DETECTOR & EDGESNAP REFINER
+       *    (https://github.com/egdels/makeacopy — Apache License 2.0)
+       * ------------------------------------------------------------------- */
+
       /**
-       * Lightweight Computer Vision Document Boundary Detector
-       * Extracts extreme corners [Top-Left, Top-Right, Bottom-Right, Bottom-Left] normalized 0..1
+       * Orders 4 normalized corners in strict clockwise [TL, TR, BR, BL] sequence.
        */
-      function detectDocumentQuadFromSource(sourceEl) {
+      function orderQuadCorners(points) {
+        if (!points || points.length !== 4) return null;
+        const cx = (points[0].x + points[1].x + points[2].x + points[3].x) * 0.25;
+        const cy = (points[0].y + points[1].y + points[2].y + points[3].y) * 0.25;
+
+        const sorted = points
+          .map(p => ({
+            x: p.x,
+            y: p.y,
+            angle: Math.atan2(p.y - cy, p.x - cx)
+          }))
+          .sort((a, b) => a.angle - b.angle);
+
+        let tlIdx = 0;
+        let minSum = Infinity;
+        for (let i = 0; i < 4; i++) {
+          const s = sorted[i].x + sorted[i].y;
+          if (s < minSum) {
+            minSum = s;
+            tlIdx = i;
+          }
+        }
+
+        return [
+          { x: sorted[tlIdx].x, y: sorted[tlIdx].y },
+          { x: sorted[(tlIdx + 1) % 4].x, y: sorted[(tlIdx + 1) % 4].y },
+          { x: sorted[(tlIdx + 2) % 4].x, y: sorted[(tlIdx + 2) % 4].y },
+          { x: sorted[(tlIdx + 3) % 4].x, y: sorted[(tlIdx + 3) % 4].y }
+        ];
+      }
+
+      /**
+       * Quadrilateral plausibility check (area ratio, convexity, pinch/skew angles,
+       * and border-clipping guard).
+       */
+      function isPlausibleDocumentQuad(quad) {
+        if (!quad || quad.length !== 4) return false;
+
+        // Bounds & border-clipping guard
+        let borderTouchCount = 0;
+        for (const p of quad) {
+          if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
+          if (p.x < -0.02 || p.x > 1.02 || p.y < -0.02 || p.y > 1.02) return false;
+          if (p.x <= 0.008 || p.x >= 0.992 || p.y <= 0.008 || p.y >= 0.992) {
+            borderTouchCount++;
+          }
+        }
+        // Reject already-cropped / full-frame boxes touching all 4 edges
+        if (borderTouchCount >= 4) return false;
+
+        // Strict convexity & consistent winding
+        let sign = 0;
+        for (let i = 0; i < 4; i++) {
+          const p0 = quad[i];
+          const p1 = quad[(i + 1) % 4];
+          const p2 = quad[(i + 2) % 4];
+          const dx1 = p1.x - p0.x;
+          const dy1 = p1.y - p0.y;
+          const dx2 = p2.x - p1.x;
+          const dy2 = p2.y - p1.y;
+          const cross = dx1 * dy2 - dy1 * dx2;
+          if (Math.abs(cross) < 1e-5) return false;
+          const currSign = cross > 0 ? 1 : -1;
+          if (sign === 0) sign = currSign;
+          else if (sign !== currSign) return false;
+        }
+
+        // Normalized area check (8% to 95% of frame)
+        let area2 = 0;
+        for (let i = 0; i < 4; i++) {
+          const p0 = quad[i];
+          const p1 = quad[(i + 1) % 4];
+          area2 += p0.x * p1.y - p1.x * p0.y;
+        }
+        const area = Math.abs(area2) * 0.5;
+        if (area < 0.08 || area > 0.95) return false;
+
+        // Edge lengths & pinch/skew check
+        const topW = Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y);
+        const botW = Math.hypot(quad[2].x - quad[3].x, quad[2].y - quad[3].y);
+        const leftH = Math.hypot(quad[3].x - quad[0].x, quad[3].y - quad[0].y);
+        const rightH = Math.hypot(quad[2].x - quad[1].x, quad[2].y - quad[1].y);
+
+        if (Math.min(topW, botW, leftH, rightH) < 0.16) return false;
+
+        const widthRatio = Math.min(topW, botW) / Math.max(topW, botW);
+        const heightRatio = Math.min(leftH, rightH) / Math.max(leftH, rightH);
+        if (widthRatio < 0.35 || heightRatio < 0.35) return false;
+
+        // Interior corner angles between 35° and 145°
+        for (let i = 0; i < 4; i++) {
+          const prev = quad[(i + 3) % 4];
+          const curr = quad[i];
+          const next = quad[(i + 1) % 4];
+          const v1x = prev.x - curr.x, v1y = prev.y - curr.y;
+          const v2x = next.x - curr.x, v2y = next.y - curr.y;
+          const mag = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+          if (mag < 1e-6) return false;
+          const cosTheta = Math.min(1, Math.max(-1, (v1x * v2x + v1y * v2y) / mag));
+          const angleDeg = (Math.acos(cosTheta) * 180) / Math.PI;
+          if (angleDeg < 35 || angleDeg > 145) return false;
+        }
+
+        return true;
+      }
+
+      function sampleGrayBilinear(gray, w, h, x, y) {
+        const cx = Math.min(w - 1.001, Math.max(0, x));
+        const cy = Math.min(h - 1.001, Math.max(0, y));
+        const x0 = cx | 0;
+        const y0 = cy | 0;
+        const x1 = x0 + 1;
+        const y1 = y0 + 1;
+        const fx = cx - x0;
+        const fy = cy - y0;
+
+        const v00 = gray[y0 * w + x0];
+        const v10 = gray[y0 * w + x1];
+        const v01 = gray[y1 * w + x0];
+        const v11 = gray[y1 * w + x1];
+
+        return (
+          (v00 * (1 - fx) + v10 * fx) * (1 - fy) +
+          (v01 * (1 - fx) + v11 * fx) * fy
+        );
+      }
+
+      function intersectNormalLines(l1, l2) {
+        const det = l1.nx * l2.ny - l1.ny * l2.nx;
+        if (Math.abs(det) < 1e-5) return null;
+        return {
+          x: (l1.rho * l2.ny - l1.ny * l2.rho) / det,
+          y: (l1.nx * l2.rho - l1.rho * l2.nx) / det
+        };
+      }
+
+      /**
+       * EdgeSnapCornerRefiner (MakeACopy-inspired):
+       * Samples directional raster gradients along normals of all 4 coarse edges,
+       * fits IRLS lines to peak edge transitions, and intersects adjacent edge lines
+       * to compute sub-pixel refined [TL, TR, BR, BL] corners.
+       */
+      function refineQuadWithEdgeSnap(coarseQuad, gray, w, h, paperIsBrighter) {
+        if (!coarseQuad || coarseQuad.length !== 4) return coarseQuad;
+
+        const pixelPts = coarseQuad.map(p => ({ x: p.x * w, y: p.y * h }));
+        const cx = (pixelPts[0].x + pixelPts[1].x + pixelPts[2].x + pixelPts[3].x) * 0.25;
+        const cy = (pixelPts[0].y + pixelPts[1].y + pixelPts[2].y + pixelPts[3].y) * 0.25;
+
+        const refinedLines = [];
+        const searchRadius = Math.max(10, Math.round(Math.min(w, h) * 0.032));
+        const numSamples = 28;
+
+        for (let edgeIdx = 0; edgeIdx < 4; edgeIdx++) {
+          const pA = pixelPts[edgeIdx];
+          const pB = pixelPts[(edgeIdx + 1) % 4];
+          const ex = pB.x - pA.x;
+          const ey = pB.y - pA.y;
+          const edgeLen = Math.hypot(ex, ey);
+
+          if (edgeLen < 20) return coarseQuad;
+
+          let nx = -ey / edgeLen;
+          let ny = ex / edgeLen;
+          const midX = (pA.x + pB.x) * 0.5;
+          const midY = (pA.y + pB.y) * 0.5;
+          if ((midX - cx) * nx + (midY - cy) * ny < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+
+          const snappedSamples = [];
+
+          for (let s = 0; s < numSamples; s++) {
+            const t = 0.12 + (0.76 * s) / (numSamples - 1);
+            const sx = pA.x + ex * t;
+            const sy = pA.y + ey * t;
+
+            let bestScore = 0;
+            let bestOffset = 0;
+
+            for (let d = -searchRadius; d <= searchRadius; d += 0.75) {
+              const inX = sx + nx * (d - 2.0);
+              const inY = sy + ny * (d - 2.0);
+              const outX = sx + nx * (d + 2.0);
+              const outY = sy + ny * (d + 2.0);
+
+              if (
+                inX < 2 || inX >= w - 2 || inY < 2 || inY >= h - 2 ||
+                outX < 2 || outX >= w - 2 || outY < 2 || outY >= h - 2
+              ) {
+                continue;
+              }
+
+              const lumIn = sampleGrayBilinear(gray, w, h, inX, inY);
+              const lumOut = sampleGrayBilinear(gray, w, h, outX, outY);
+              const directionalGrad = paperIsBrighter ? (lumIn - lumOut) : (lumOut - lumIn);
+              const proximityWeight = 1.0 - 0.25 * (Math.abs(d) / searchRadius);
+              const score = directionalGrad * proximityWeight;
+
+              if (score > bestScore) {
+                bestScore = score;
+                bestOffset = d;
+              }
+            }
+
+            if (bestScore > 10) {
+              snappedSamples.push({
+                x: sx + nx * bestOffset,
+                y: sy + ny * bestOffset,
+                weight: bestScore
+              });
+            }
+          }
+
+          if (snappedSamples.length < 8) {
+            refinedLines.push({ nx, ny, rho: nx * pA.x + ny * pA.y });
+            continue;
+          }
+
+          let lineNx = nx;
+          let lineNy = ny;
+          let lineRho = lineNx * midX + lineNy * midY;
+
+          for (let iter = 0; iter < 3; iter++) {
+            let sumW = 0, meanX = 0, meanY = 0;
+            for (const pt of snappedSamples) {
+              const residual = Math.abs(lineNx * pt.x + lineNy * pt.y - lineRho);
+              const huber = residual < 2.5 ? 1.0 : 2.5 / residual;
+              const wgt = pt.weight * huber;
+              sumW += wgt;
+              meanX += wgt * pt.x;
+              meanY += wgt * pt.y;
+            }
+            if (sumW <= 1e-5) break;
+            meanX /= sumW;
+            meanY /= sumW;
+
+            let sxx = 0, syy = 0, sxy = 0;
+            for (const pt of snappedSamples) {
+              const residual = Math.abs(lineNx * pt.x + lineNy * pt.y - lineRho);
+              const huber = residual < 2.5 ? 1.0 : 2.5 / residual;
+              const wgt = pt.weight * huber;
+              const dx = pt.x - meanX;
+              const dy = pt.y - meanY;
+              sxx += wgt * dx * dx;
+              syy += wgt * dy * dy;
+              sxy += wgt * dx * dy;
+            }
+
+            const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+            const tx = Math.cos(theta);
+            const ty = Math.sin(theta);
+
+            let candNx = -ty;
+            let candNy = tx;
+            if (candNx * nx + candNy * ny < 0) {
+              candNx = -candNx;
+              candNy = -candNy;
+            }
+
+            lineNx = candNx;
+            lineNy = candNy;
+            lineRho = lineNx * meanX + lineNy * meanY;
+          }
+
+          refinedLines.push({ nx: lineNx, ny: lineNy, rho: lineRho });
+        }
+
+        const tl = intersectNormalLines(refinedLines[3], refinedLines[0]);
+        const tr = intersectNormalLines(refinedLines[0], refinedLines[1]);
+        const br = intersectNormalLines(refinedLines[1], refinedLines[2]);
+        const bl = intersectNormalLines(refinedLines[2], refinedLines[3]);
+
+        if (!tl || !tr || !br || !bl) return coarseQuad;
+
+        const refinedNormalized = orderQuadCorners([
+          { x: tl.x / w, y: tl.y / h },
+          { x: tr.x / w, y: tr.y / h },
+          { x: br.x / w, y: br.y / h },
+          { x: bl.x / w, y: bl.y / h }
+        ]);
+
+        if (!isPlausibleDocumentQuad(refinedNormalized)) return coarseQuad;
+
+        for (let i = 0; i < 4; i++) {
+          const drift = Math.hypot(
+            refinedNormalized[i].x - coarseQuad[i].x,
+            refinedNormalized[i].y - coarseQuad[i].y
+          );
+          if (drift > 0.08) return coarseQuad;
+        }
+
+        return refinedNormalized;
+      }
+
+      /**
+       * Primary 720px Document Quadrilateral Detector + EdgeSnapCornerRefiner:
+       * Combines Sobel gradient suppression, adaptive Otsu foreground polarity,
+       * center-seeded connected component extraction, EdgeSnapCornerRefiner,
+       * and plausibility validation.
+       */
+      function detectDocumentQuadFromSource(sourceEl, maxLongEdge = MAX_ANALYSIS_EDGE) {
         const srcW = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
         const srcH = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
         if (!srcW || !srcH) return null;
 
-        const targetW = 180;
-        const targetH = Math.max(120, Math.round((srcH / srcW) * targetW));
+        const scale = Math.min(1, maxLongEdge / Math.max(srcW, srcH));
+        const targetW = Math.max(160, Math.round(srcW * scale));
+        const targetH = Math.max(160, Math.round(srcH * scale));
 
         cvCanvas.width = targetW;
         cvCanvas.height = targetH;
@@ -1123,6 +1579,7 @@
           hist[lum]++;
         }
 
+        // Global Otsu threshold
         let sum = 0;
         for (let t = 0; t < 256; t++) sum += t * hist[t];
 
@@ -1148,8 +1605,9 @@
           }
         }
 
-        threshold = Math.max(95, Math.min(210, threshold));
+        threshold = Math.max(85, Math.min(215, threshold));
 
+        // Center vs border luminance polarity check
         let centerSum = 0, centerCount = 0;
         let borderSum = 0, borderCount = 0;
 
@@ -1159,7 +1617,7 @@
             if (x > targetW * 0.3 && x < targetW * 0.7 && y > targetH * 0.3 && y < targetH * 0.7) {
               centerSum += val;
               centerCount++;
-            } else if (x < targetW * 0.1 || x > targetW * 0.9 || y < targetH * 0.1 || y > targetH * 0.9) {
+            } else if (x < targetW * 0.08 || x > targetW * 0.92 || y < targetH * 0.08 || y > targetH * 0.92) {
               borderSum += val;
               borderCount++;
             }
@@ -1169,73 +1627,116 @@
         const centerAvg = centerSum / Math.max(1, centerCount);
         const borderAvg = borderSum / Math.max(1, borderCount);
 
-        if (Math.abs(centerAvg - borderAvg) < 18) {
+        if (Math.abs(centerAvg - borderAvg) < 16) {
           return null;
         }
 
         const paperIsBrighter = centerAvg >= borderAvg;
+
+        // Sobel gradient barrier to prevent leaking across thin dark borders
+        const sobelBarrier = new Uint8Array(totalPixels);
+        for (let y = 1; y < targetH - 1; y++) {
+          const row = y * targetW;
+          for (let x = 1; x < targetW - 1; x++) {
+            const idx = row + x;
+            const gx =
+              -gray[idx - targetW - 1] + gray[idx - targetW + 1] -
+              2 * gray[idx - 1] + 2 * gray[idx + 1] -
+              gray[idx + targetW - 1] + gray[idx + targetW + 1];
+            const gy =
+              -gray[idx - targetW - 1] - 2 * gray[idx - targetW] - gray[idx - targetW + 1] +
+              gray[idx + targetW - 1] + 2 * gray[idx + targetW] + gray[idx + targetW + 1];
+            if (Math.abs(gx) + Math.abs(gy) > 220) {
+              sobelBarrier[idx] = 1;
+            }
+          }
+        }
+
+        // Center-seeded flood fill to isolate primary document sheet
+        const visited = new Uint8Array(totalPixels);
+        const queue = new Int32Array(totalPixels);
+        let head = 0;
+        let tail = 0;
+
+        const seedMinX = Math.floor(targetW * 0.35);
+        const seedMaxX = Math.floor(targetW * 0.65);
+        const seedMinY = Math.floor(targetH * 0.35);
+        const seedMaxY = Math.floor(targetH * 0.65);
+
+        for (let y = seedMinY; y <= seedMaxY; y += 4) {
+          for (let x = seedMinX; x <= seedMaxX; x += 4) {
+            const idx = y * targetW + x;
+            const isDoc = paperIsBrighter ? (gray[idx] >= threshold) : (gray[idx] <= threshold);
+            if (isDoc && !visited[idx]) {
+              visited[idx] = 1;
+              queue[tail++] = idx;
+            }
+          }
+        }
 
         let minSum = Infinity, maxSum = -Infinity;
         let maxDiff = -Infinity, minDiff = Infinity;
         let tl = null, br = null, tr = null, bl = null;
         let foregroundCount = 0;
 
-        const marginX = Math.floor(targetW * 0.03);
-        const marginY = Math.floor(targetH * 0.03);
+        const marginX = Math.max(2, Math.floor(targetW * 0.015));
+        const marginY = Math.max(2, Math.floor(targetH * 0.015));
 
-        for (let y = marginY; y < targetH - marginY; y++) {
-          for (let x = marginX; x < targetW - marginX; x++) {
-            const idx = y * targetW + x;
-            const isDoc = paperIsBrighter ? (gray[idx] >= threshold) : (gray[idx] <= threshold);
+        while (head < tail) {
+          const idx = queue[head++];
+          const x = idx % targetW;
+          const y = (idx / targetW) | 0;
 
-            if (isDoc) {
-              let neighbors = 0;
-              for (let dy = -1; dy <= 1; dy++) {
-                for (let dx = -1; dx <= 1; dx++) {
-                  const nVal = gray[(y + dy) * targetW + (x + dx)];
-                  if (paperIsBrighter ? nVal >= threshold : nVal <= threshold) neighbors++;
-                }
+          if (x < marginX || x >= targetW - marginX || y < marginY || y >= targetH - marginY) {
+            continue;
+          }
+
+          foregroundCount++;
+          const s = x + y;
+          const d = x - y;
+
+          if (s < minSum) { minSum = s; tl = { x, y }; }
+          if (s > maxSum) { maxSum = s; br = { x, y }; }
+          if (d > maxDiff) { maxDiff = d; tr = { x, y }; }
+          if (d < minDiff) { minDiff = d; bl = { x, y }; }
+
+          if (sobelBarrier[idx]) continue;
+
+          const neighbors = [idx - 1, idx + 1, idx - targetW, idx + targetW];
+          for (let n = 0; n < 4; n++) {
+            const nIdx = neighbors[n];
+            if (nIdx >= 0 && nIdx < totalPixels && !visited[nIdx]) {
+              const nVal = gray[nIdx];
+              const isDoc = paperIsBrighter ? (nVal >= threshold) : (nVal <= threshold);
+              if (isDoc) {
+                visited[nIdx] = 1;
+                queue[tail++] = nIdx;
               }
-              if (neighbors < 6) continue;
-
-              foregroundCount++;
-              const s = x + y;
-              const d = x - y;
-
-              if (s < minSum) { minSum = s; tl = { x, y }; }
-              if (s > maxSum) { maxSum = s; br = { x, y }; }
-              if (d > maxDiff) { maxDiff = d; tr = { x, y }; }
-              if (d < minDiff) { minDiff = d; bl = { x, y }; }
             }
           }
         }
 
-        const coverage = foregroundCount / totalPixels;
-        if (!tl || !tr || !br || !bl || coverage < 0.12 || coverage > 0.92) {
+        if (!tl || !tr || !br || !bl || foregroundCount < totalPixels * 0.08) {
           return null;
         }
 
-        const quad = [
+        const coarseQuad = orderQuadCorners([
           { x: tl.x / targetW, y: tl.y / targetH },
           { x: tr.x / targetW, y: tr.y / targetH },
           { x: br.x / targetW, y: br.y / targetH },
           { x: bl.x / targetW, y: bl.y / targetH }
-        ];
+        ]);
 
-        const topWidth = Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y);
-        const bottomWidth = Math.hypot(quad[2].x - quad[3].x, quad[2].y - quad[3].y);
-        const leftHeight = Math.hypot(quad[3].x - quad[0].x, quad[3].y - quad[0].y);
-        const rightHeight = Math.hypot(quad[2].x - quad[1].x, quad[2].y - quad[1].y);
-
-        if (topWidth < 0.22 || bottomWidth < 0.22 || leftHeight < 0.22 || rightHeight < 0.22) {
+        if (!isPlausibleDocumentQuad(coarseQuad)) {
           return null;
         }
 
-        return quad;
+        const refinedQuad = refineQuadWithEdgeSnap(coarseQuad, gray, targetW, targetH, paperIsBrighter);
+        return isPlausibleDocumentQuad(refinedQuad) ? refinedQuad : null;
       }
 
       /* -------------------------------------------------------------------
-       * 7. PERSPECTIVE WARP IN FULL NATURAL COLOR (NO FILTER)
+       * 8. BILINEAR PROJECTIVE HOMOGRAPHY WARP (FULL NATURAL COLOR)
        * ------------------------------------------------------------------- */
       function processAndAutoCropDocument(sourceEl, overrideQuad = null) {
         const srcW = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
@@ -1247,23 +1748,30 @@
         const tempCtx = tempCanvas.getContext('2d', { willReadFrequently: true });
         tempCtx.drawImage(sourceEl, 0, 0, srcW, srcH);
 
-        let quad = overrideQuad;
-        if (!quad) {
-          quad = detectDocumentQuadFromSource(tempCanvas);
+        // Final 720px + EdgeSnapCornerRefiner detection on full-res frame
+        let detectedQuad = detectDocumentQuadFromSource(tempCanvas, MAX_ANALYSIS_EDGE);
+        if (!detectedQuad && overrideQuad && isPlausibleDocumentQuad(overrideQuad)) {
+          detectedQuad = orderQuadCorners(overrideQuad);
         }
 
-        if (!quad) {
-          const padX = 0.07;
-          const padY = 0.08;
-          quad = [
-            { x: padX, y: padY },
-            { x: 1 - padX, y: padY },
-            { x: 1 - padX, y: 1 - padY },
-            { x: padX, y: 1 - padY }
-          ];
+        // Preserve full-resolution original image if no valid quadrilateral is detected
+        if (!detectedQuad || !isPlausibleDocumentQuad(detectedQuad)) {
+          let outW = srcW;
+          let outH = srcH;
+          if (outW > MAX_OUTPUT_EDGE || outH > MAX_OUTPUT_EDGE) {
+            const scale = MAX_OUTPUT_EDGE / Math.max(outW, outH);
+            outW = Math.round(outW * scale);
+            outH = Math.round(outH * scale);
+          }
+          captureCanvas.width = outW;
+          captureCanvas.height = outH;
+          captureCtx.imageSmoothingEnabled = true;
+          captureCtx.imageSmoothingQuality = 'high';
+          captureCtx.drawImage(tempCanvas, 0, 0, outW, outH);
+          return captureCanvas.toDataURL('image/jpeg', 0.92);
         }
 
-        const pts = quad.map(p => ({ x: p.x * srcW, y: p.y * srcH }));
+        const pts = detectedQuad.map(p => ({ x: p.x * srcW, y: p.y * srcH }));
 
         const widthTop = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         const widthBottom = Math.hypot(pts[2].x - pts[3].x, pts[2].y - pts[3].y);
@@ -1273,9 +1781,8 @@
         let dstW = Math.round(Math.max(widthTop, widthBottom));
         let dstH = Math.round(Math.max(heightLeft, heightRight));
 
-        const MAX_DIM = 1600;
-        if (dstW > MAX_DIM || dstH > MAX_DIM) {
-          const scale = MAX_DIM / Math.max(dstW, dstH);
+        if (dstW > MAX_OUTPUT_EDGE || dstH > MAX_OUTPUT_EDGE) {
+          const scale = MAX_OUTPUT_EDGE / Math.max(dstW, dstH);
           dstW = Math.round(dstW * scale);
           dstH = Math.round(dstH * scale);
         }
@@ -1290,6 +1797,7 @@
         const dstImageData = captureCtx.createImageData(dstW, dstH);
         const dstData = dstImageData.data;
 
+        // Projective mapping: TL -> (0,0), TR -> (dstW,0), BR -> (dstW,dstH), BL -> (0,dstH)
         const H = computeHomography(
           [
             { x: 0, y: 0 },
@@ -1300,20 +1808,35 @@
           pts
         );
 
+        const maxSrcX = srcW - 1.001;
+        const maxSrcY = srcH - 1.001;
+
         for (let y = 0; y < dstH; y++) {
           for (let x = 0; x < dstW; x++) {
             const denom = H[6] * x + H[7] * y + 1;
-            const sx = (H[0] * x + H[1] * y + H[2]) / denom;
-            const sy = (H[3] * x + H[4] * y + H[5]) / denom;
+            const sx = Math.min(maxSrcX, Math.max(0, (H[0] * x + H[1] * y + H[2]) / denom));
+            const sy = Math.min(maxSrcY, Math.max(0, (H[3] * x + H[4] * y + H[5]) / denom));
 
-            const ix = Math.min(srcW - 1, Math.max(0, sx | 0));
-            const iy = Math.min(srcH - 1, Math.max(0, sy | 0));
-            const sIdx = (iy * srcW + ix) * 4;
+            const x0 = sx | 0;
+            const y0 = sy | 0;
+            const x1 = x0 + 1;
+            const y1 = y0 + 1;
+            const fx = sx - x0;
+            const fy = sy - y0;
+            const w00 = (1 - fx) * (1 - fy);
+            const w10 = fx * (1 - fy);
+            const w01 = (1 - fx) * fy;
+            const w11 = fx * fy;
+
+            const idx00 = (y0 * srcW + x0) * 4;
+            const idx10 = (y0 * srcW + x1) * 4;
+            const idx01 = (y1 * srcW + x0) * 4;
+            const idx11 = (y1 * srcW + x1) * 4;
             const dIdx = (y * dstW + x) * 4;
 
-            dstData[dIdx] = srcData[sIdx];
-            dstData[dIdx + 1] = srcData[sIdx + 1];
-            dstData[dIdx + 2] = srcData[sIdx + 2];
+            dstData[dIdx] = (srcData[idx00] * w00 + srcData[idx10] * w10 + srcData[idx01] * w01 + srcData[idx11] * w11) | 0;
+            dstData[dIdx + 1] = (srcData[idx00 + 1] * w00 + srcData[idx10 + 1] * w10 + srcData[idx01 + 1] * w01 + srcData[idx11 + 1] * w11) | 0;
+            dstData[dIdx + 2] = (srcData[idx00 + 2] * w00 + srcData[idx10 + 2] * w10 + srcData[idx01 + 2] * w01 + srcData[idx11 + 2] * w11) | 0;
             dstData[dIdx + 3] = 255;
           }
         }
@@ -1363,7 +1886,7 @@
       }
 
       /* -------------------------------------------------------------------
-       * 8. SHUTTER CAPTURE & AUTOMATIC NEXT-PAGE WORKFLOW
+       * 9. SHUTTER CAPTURE, IN-CAMERA PREVIEW & CONTINUOUS WORKFLOW
        * ------------------------------------------------------------------- */
       function triggerShutterFlash() {
         shutterFlash.classList.remove('animate-flash');
@@ -1375,282 +1898,240 @@
         const col = getActiveCollection();
         if (!col) return;
 
-        activeCameraCollectionName.textContent = col.name;
+        activeCameraCollectionName.textContent = col.name.toUpperCase();
         const count = col.pages.length;
-
         cameraPageCountNum.textContent = String(count);
         cameraPageCountLabel.textContent = count === 1 ? 'PAGE' : 'PAGES';
 
         if (count > 0) {
-          const latestPage = col.pages[count - 1];
-          lastPageThumb.src = latestPage.dataUrl;
+          const lastPage = col.pages[count - 1];
+          lastPageThumb.src = lastPage.dataUrl;
           lastPageThumb.classList.remove('hidden');
           emptyThumbDash.classList.add('hidden');
-          lastPageThumbWrapper.disabled = false;
-          doneCaptureBtn.disabled = false;
         } else {
+          lastPageThumb.src = '';
           lastPageThumb.classList.add('hidden');
           emptyThumbDash.classList.remove('hidden');
-          lastPageThumbWrapper.disabled = true;
-          doneCaptureBtn.disabled = true;
         }
       }
 
-      async function captureCurrentFrame() {
+      async function handleShutterCapture() {
         const col = getActiveCollection();
         if (!col) return;
 
         if (!mediaStream || cameraVideo.readyState < 2) {
-          await captureSimulatedDocumentPage();
+          showToast('USE SIMULATE OR IMPORT BELOW');
           return;
         }
 
         triggerShutterFlash();
-
-        const quadToUse = quadConfidence >= 0.35 ? smoothedQuad : null;
-        const scannedDataUrl = processAndAutoCropDocument(cameraVideo, quadToUse);
-
-        col.pages.push({
-          id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          dataUrl: scannedDataUrl,
-          createdAt: Date.now()
-        });
-
-        await saveCollectionToDB(col);
-        updateCameraHUD();
-      }
-
-      async function captureSimulatedDocumentPage() {
-        const col = getActiveCollection();
-        if (!col) return;
-
-        triggerShutterFlash();
-
-        const simCanvas = document.createElement('canvas');
-        simCanvas.width = 900;
-        simCanvas.height = 1270;
-        const ctx = simCanvas.getContext('2d');
-
-        ctx.fillStyle = '#F7F7F7';
-        ctx.fillRect(0, 0, simCanvas.width, simCanvas.height);
-
-        ctx.strokeStyle = '#1A1A1A';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(56, 56, simCanvas.width - 112, simCanvas.height - 112);
-
-        const pageNumber = col.pages.length + 1;
-
-        ctx.fillStyle = '#0D0D0D';
-        ctx.font = 'bold 34px monospace';
-        ctx.fillText(`DOCUMENT SCAN — SHEET ${String(pageNumber).padStart(2, '0')}`, 96, 130);
-
-        ctx.font = '18px monospace';
-        ctx.fillStyle = '#404040';
-        ctx.fillText(`COLLECTION: ${col.name.toUpperCase()}  |  DATE: ${new Date().toISOString().slice(0, 10)}`, 96, 170);
-
-        ctx.fillStyle = '#141414';
-        ctx.fillRect(96, 195, simCanvas.width - 192, 3);
-
-        let y = 255;
-        for (let block = 0; block < 4; block++) {
-          ctx.fillStyle = '#111111';
-          ctx.font = 'bold 20px sans-serif';
-          ctx.fillText(`SECTION ${block + 1}.0 — ARCHIVAL RECORD SPECIFICATION`, 96, y);
-          y += 34;
-
-          ctx.fillStyle = '#2A2A2A';
-          ctx.font = '17px sans-serif';
-          for (let line = 0; line < 4; line++) {
-            const lineWidth = line === 3 ? 520 : 700;
-            ctx.fillRect(96, y - 10, lineWidth, 10);
-            y += 26;
-          }
-          y += 32;
+        if (navigator.vibrate) {
+          try { navigator.vibrate(25); } catch (e) {}
         }
 
-        ctx.fillStyle = '#555555';
-        ctx.font = '15px monospace';
-        ctx.fillText(`AUTO-CROPPED FULL-COLOR ARCHIVE • PAGE ${pageNumber}`, 96, simCanvas.height - 95);
+        const croppedDataUrl = processAndAutoCropDocument(cameraVideo, latestDetectedQuad);
 
-        const dataUrl = simCanvas.toDataURL('image/jpeg', 0.92);
         col.pages.push({
           id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          dataUrl,
+          dataUrl: croppedDataUrl,
           createdAt: Date.now()
         });
 
         await saveCollectionToDB(col);
         updateCameraHUD();
+        showToast(`PAGE ${String(col.pages.length).padStart(2, '0')} SAVED — NEXT SHEET`);
       }
 
       async function handleImportedFiles(fileList) {
         const col = getActiveCollection();
         if (!col || !fileList || fileList.length === 0) return;
 
-        triggerShutterFlash();
-
+        let added = 0;
         for (const file of Array.from(fileList)) {
           if (!file.type.startsWith('image/')) continue;
-
           const img = await loadImageFromFile(file);
-          const scannedDataUrl = processAndAutoCropDocument(img, null);
-
+          if (!img) continue;
+          const croppedDataUrl = processAndAutoCropDocument(img, null);
           col.pages.push({
             id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-            dataUrl: scannedDataUrl,
+            dataUrl: croppedDataUrl,
             createdAt: Date.now()
           });
+          added++;
         }
 
-        await saveCollectionToDB(col);
-        updateCameraHUD();
-        showToast(`ADDED ${fileList.length} ${fileList.length === 1 ? 'PAGE' : 'PAGES'}`);
+        if (added > 0) {
+          await saveCollectionToDB(col);
+          updateCameraHUD();
+          showToast(`IMPORTED & CROPPED ${added} ${added === 1 ? 'PAGE' : 'PAGES'}`);
+        }
       }
 
       function loadImageFromFile(file) {
-        return new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = (e) => {
-            const img = new Image();
-            img.onload = () => resolve(img);
-            img.onerror = reject;
-            img.src = e.target.result;
+        return new Promise((resolve) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve(img);
           };
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve(null);
+          };
+          img.src = url;
         });
       }
 
+      async function handleSimulateDocumentCapture() {
+        const col = getActiveCollection();
+        if (!col) return;
+
+        const simCanvas = document.createElement('canvas');
+        simCanvas.width = 900;
+        simCanvas.height = 1200;
+        const ctx = simCanvas.getContext('2d');
+
+        // Dark desk surface background
+        ctx.fillStyle = '#181818';
+        ctx.fillRect(0, 0, 900, 1200);
+
+        // Tilted bright paper sheet so EdgeSnap & perspective warp exercise end-to-end
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(130, 140);
+        ctx.lineTo(790, 110);
+        ctx.lineTo(820, 1080);
+        ctx.lineTo(105, 1055);
+        ctx.closePath();
+        ctx.fillStyle = '#F7F7F5';
+        ctx.fill();
+
+        // Mock document lines & header
+        ctx.fillStyle = '#1C1C1C';
+        ctx.fillRect(210, 230, 240, 22);
+        ctx.fillStyle = '#4A4A4A';
+        for (let y = 310; y < 960; y += 38) {
+          const lineW = y % 76 === 0 ? 440 : 510;
+          ctx.fillRect(210, y, lineW, 10);
+        }
+        ctx.restore();
+
+        const croppedDataUrl = processAndAutoCropDocument(simCanvas, null);
+        col.pages.push({
+          id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          dataUrl: croppedDataUrl,
+          createdAt: Date.now()
+        });
+
+        await saveCollectionToDB(col);
+        updateCameraHUD();
+        showToast(`SAMPLE PAGE ${String(col.pages.length).padStart(2, '0')} CROPPED`);
+      }
+
       /* -------------------------------------------------------------------
-       * 9. COLLECTION REVIEW, REORDER & EXPORT SCREEN
+       * 10. REVIEW GRID & PAGE MODAL (IN-CAMERA OR REVIEW)
        * ------------------------------------------------------------------- */
       function renderReviewView() {
         const col = getActiveCollection();
-        if (!col) {
-          switchView('home');
-          return;
-        }
+        if (!col) return;
 
         reviewCollectionTitleInput.value = col.name;
         const count = col.pages.length;
-        reviewPageSummary.textContent = `${count} ${count === 1 ? 'PAGE' : 'PAGES'} • FULL COLOR`;
+        reviewPageSummary.textContent = `${count} ${count === 1 ? 'PAGE' : 'PAGES'} SCANNED`;
 
         if (count === 0) {
           reviewPagesGrid.innerHTML = `
-            <div class="col-span-full py-16 text-center border border-dashed border-mono-800 rounded-sm">
+            <div class="col-span-full py-16 text-center border border-dashed border-mono-800 rounded-sm p-6">
               <p class="font-mono text-xs text-mono-400 uppercase tracking-widest">NO PAGES IN COLLECTION</p>
-              <button id="emptyReviewAddBtn"
-                class="mt-4 px-4 py-2.5 bg-mono-50 text-mono-950 font-mono text-xs font-bold uppercase rounded-sm">
-                + SCAN PAGES
-              </button>
+              <p class="text-xs text-mono-500 mt-1.5">Tap "+ SCAN" at the top right to capture pages.</p>
             </div>
           `;
-          document.getElementById('emptyReviewAddBtn')?.addEventListener('click', () => switchView('camera'));
           return;
         }
 
         reviewPagesGrid.innerHTML = col.pages.map((page, index) => {
-          const pageNum = String(index + 1).padStart(2, '0');
-          const isFirst = index === 0;
-          const isLast = index === count - 1;
-
+          const num = String(index + 1).padStart(2, '0');
           return `
-            <div class="bg-mono-900 border border-mono-800 rounded-sm overflow-hidden flex flex-col">
-              <div data-inspect="${index}" class="relative aspect-[1/1.38] bg-mono-950 overflow-hidden cursor-pointer group">
-                <img src="${page.dataUrl}" alt="Page ${pageNum}" class="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.02]" />
-                <div class="absolute top-2 left-2 px-2 py-0.5 bg-mono-950/85 border border-mono-700 font-mono text-[10px] font-bold text-mono-100 rounded-sm">
-                  ${pageNum}
-                </div>
+            <div data-index="${index}"
+              class="page-card bg-mono-900 border border-mono-800 hover:border-mono-500 rounded-sm overflow-hidden flex flex-col transition-colors">
+              
+              <div class="relative aspect-[3/4] bg-black overflow-hidden cursor-pointer page-thumb-trigger">
+                <img src="${page.dataUrl}" alt="Page ${num}" class="w-full h-full object-cover" />
+                <span class="absolute top-2 left-2 px-2 py-0.5 bg-mono-950 border border-mono-700 font-mono text-[10px] font-bold text-mono-100">
+                  #${num}
+                </span>
               </div>
 
-              <div class="px-2 py-2 bg-mono-900 border-t border-mono-800 flex items-center justify-between gap-1">
+              <div class="p-2 bg-mono-950 border-t border-mono-800 flex items-center justify-between gap-1">
                 <div class="flex items-center gap-1">
-                  <button data-move="up" data-index="${index}" ${isFirst ? 'disabled' : ''} title="Move Earlier"
-                    class="p-1.5 border border-mono-800 rounded-sm text-mono-300 hover:text-mono-50 hover:border-mono-600 disabled:opacity-25 disabled:pointer-events-none">
-                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                      <polyline points="15 18 9 12 15 6"></polyline>
-                    </svg>
+                  <button type="button" data-action="move-left" data-index="${index}" ${index === 0 ? 'disabled' : ''}
+                    class="px-2 py-1 bg-mono-900 hover:bg-mono-800 disabled:opacity-30 text-mono-200 border border-mono-800 font-mono text-[10px] rounded-sm">
+                    ←
                   </button>
-                  <button data-move="down" data-index="${index}" ${isLast ? 'disabled' : ''} title="Move Later"
-                    class="p-1.5 border border-mono-800 rounded-sm text-mono-300 hover:text-mono-50 hover:border-mono-600 disabled:opacity-25 disabled:pointer-events-none">
-                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                      <polyline points="9 18 15 12 9 6"></polyline>
-                    </svg>
+                  <button type="button" data-action="move-right" data-index="${index}" ${index === count - 1 ? 'disabled' : ''}
+                    class="px-2 py-1 bg-mono-900 hover:bg-mono-800 disabled:opacity-30 text-mono-200 border border-mono-800 font-mono text-[10px] rounded-sm">
+                    →
                   </button>
                 </div>
-
-                <button data-delete-page="${index}" title="Delete Page"
-                  class="p-1.5 border border-mono-800 hover:border-mono-500 rounded-sm text-mono-400 hover:text-mono-50">
-                  <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                  </svg>
+                <button type="button" data-action="delete-page" data-index="${index}"
+                  class="px-2 py-1 bg-mono-900 hover:bg-mono-800 text-mono-400 hover:text-mono-100 border border-mono-800 font-mono text-[10px] uppercase rounded-sm">
+                  DEL
                 </button>
               </div>
             </div>
           `;
         }).join('');
 
-        reviewPagesGrid.querySelectorAll('[data-inspect]').forEach(el => {
-          el.addEventListener('click', () => {
-            const idx = Number(el.getAttribute('data-inspect'));
-            openPageModal(idx);
+        reviewPagesGrid.querySelectorAll('.page-card').forEach(card => {
+          const idx = Number(card.getAttribute('data-index'));
+
+          card.querySelector('.page-thumb-trigger').addEventListener('click', () => {
+            openPageModal(idx, false);
           });
-        });
 
-        reviewPagesGrid.querySelectorAll('[data-move]').forEach(btn => {
-          btn.addEventListener('click', async () => {
-            const idx = Number(btn.getAttribute('data-index'));
-            const dir = btn.getAttribute('data-move');
-            const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
-            if (targetIdx < 0 || targetIdx >= col.pages.length) return;
+          card.querySelectorAll('button[data-action]').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+              e.stopPropagation();
+              const action = btn.getAttribute('data-action');
+              const currentCol = getActiveCollection();
+              if (!currentCol) return;
 
-            const temp = col.pages[idx];
-            col.pages[idx] = col.pages[targetIdx];
-            col.pages[targetIdx] = temp;
-
-            await saveCollectionToDB(col);
-            renderReviewView();
-          });
-        });
-
-        reviewPagesGrid.querySelectorAll('[data-delete-page]').forEach(btn => {
-          btn.addEventListener('click', async () => {
-            const idx = Number(btn.getAttribute('data-delete-page'));
-            col.pages.splice(idx, 1);
-            await saveCollectionToDB(col);
-            renderReviewView();
-            showToast('PAGE REMOVED');
+              if (action === 'move-left' && idx > 0) {
+                const temp = currentCol.pages[idx - 1];
+                currentCol.pages[idx - 1] = currentCol.pages[idx];
+                currentCol.pages[idx] = temp;
+                await saveCollectionToDB(currentCol);
+                renderReviewView();
+              } else if (action === 'move-right' && idx < currentCol.pages.length - 1) {
+                const temp = currentCol.pages[idx + 1];
+                currentCol.pages[idx + 1] = currentCol.pages[idx];
+                currentCol.pages[idx] = temp;
+                await saveCollectionToDB(currentCol);
+                renderReviewView();
+              } else if (action === 'delete-page') {
+                currentCol.pages.splice(idx, 1);
+                await saveCollectionToDB(currentCol);
+                renderReviewView();
+                showToast('PAGE REMOVED');
+              }
+            });
           });
         });
       }
 
-      /* -------------------------------------------------------------------
-       * 10. FULL-PAGE LIGHTBOX MODAL
-       * ------------------------------------------------------------------- */
-      let currentModalPageIdx = 0;
-      let modalReturnToCamera = false;
-
-      function openPageModal(index, options = {}) {
+      function openPageModal(index, fromCamera = false) {
         const col = getActiveCollection();
         if (!col || !col.pages[index]) return;
 
-        currentModalPageIdx = index;
-        modalReturnToCamera = Boolean(options.fromCamera);
+        modalPageIndex = index;
+        modalOpenedFromCamera = fromCamera;
 
-        const page = col.pages[index];
-        modalPageLabel.textContent = `${col.name.toUpperCase()} — PAGE ${String(index + 1).padStart(2, '0')}`;
-        modalPageImage.src = page.dataUrl;
-
-        if (modalReturnToCamera) {
-          modalExportPdfBtn.classList.remove('hidden');
-          modalDeleteBtn.classList.remove('hidden');
-          closeModalBtn.textContent = 'KEEP SCANNING';
-        } else {
-          modalExportPdfBtn.classList.add('hidden');
-          modalDeleteBtn.classList.add('hidden');
-          closeModalBtn.textContent = 'CLOSE';
-        }
+        const currentNum = String(index + 1).padStart(2, '0');
+        const totalNum = String(col.pages.length).padStart(2, '0');
+        modalPageLabel.textContent = `PAGE ${currentNum} / ${totalNum}`;
+        modalPageImage.src = col.pages[index].dataUrl;
+        closeModalBtn.textContent = fromCamera ? 'KEEP SCANNING' : 'CLOSE';
 
         pageModal.classList.remove('hidden');
       }
@@ -1658,199 +2139,112 @@
       function closePageModal() {
         pageModal.classList.add('hidden');
         modalPageImage.src = '';
-        modalReturnToCamera = false;
+        modalPageIndex = -1;
       }
-
-      function convertDataUrlToPngDataUrl(dataUrl) {
-        return new Promise((resolve) => {
-          if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png')) {
-            resolve(dataUrl);
-            return;
-          }
-          const img = new Image();
-          img.onload = () => {
-            try {
-              const pngCanvas = document.createElement('canvas');
-              pngCanvas.width = img.naturalWidth || img.width || 900;
-              pngCanvas.height = img.naturalHeight || img.height || 1200;
-              const pngCtx = pngCanvas.getContext('2d');
-              pngCtx.drawImage(img, 0, 0, pngCanvas.width, pngCanvas.height);
-              resolve(pngCanvas.toDataURL('image/png'));
-            } catch (err) {
-              console.warn('PNG conversion fallback to source dataUrl:', err);
-              resolve(dataUrl);
-            }
-          };
-          img.onerror = () => resolve(dataUrl);
-          img.src = dataUrl;
-        });
-      }
-
-      async function exportPageAsPng(collection, index) {
-        if (!collection || !collection.pages[index]) return;
-        const page = collection.pages[index];
-        const pngDataUrl = await convertDataUrlToPngDataUrl(page.dataUrl);
-        const safeName = sanitizeFilename(collection.name);
-        const pageSuffix = String(index + 1).padStart(2, '0');
-        const ext = pngDataUrl.startsWith('data:image/png') ? 'png' : 'jpg';
-        triggerDownload(pngDataUrl, `${safeName}_page_${pageSuffix}.${ext}`);
-      }
-
-      closeModalBtn.addEventListener('click', closePageModal);
-
-      modalDownloadPngBtn.addEventListener('click', async () => {
-        const col = getActiveCollection();
-        if (!col || !col.pages[currentModalPageIdx]) return;
-        await exportPageAsPng(col, currentModalPageIdx);
-        showToast('EXPORTED PNG');
-      });
-
-      modalDownloadBtn.addEventListener('click', () => {
-        const col = getActiveCollection();
-        if (!col || !col.pages[currentModalPageIdx]) return;
-        const page = col.pages[currentModalPageIdx];
-        const safeName = sanitizeFilename(col.name);
-        triggerDownload(page.dataUrl, `${safeName}_page_${String(currentModalPageIdx + 1).padStart(2, '0')}.jpg`);
-      });
-
-      modalExportPdfBtn.addEventListener('click', async () => {
-        const col = getActiveCollection();
-        if (!col || !col.pages[currentModalPageIdx]) return;
-        const singlePageDoc = {
-          ...col,
-          name: `${col.name}_page_${String(currentModalPageIdx + 1).padStart(2, '0')}`,
-          pages: [col.pages[currentModalPageIdx]]
-        };
-        await exportCollectionToPDF(singlePageDoc);
-      });
-
-      modalDeleteBtn.addEventListener('click', async () => {
-        const col = getActiveCollection();
-        if (!col || !col.pages[currentModalPageIdx]) return;
-        col.pages.splice(currentModalPageIdx, 1);
-        await saveCollectionToDB(col);
-        updateCameraHUD();
-        closePageModal();
-        showToast('PAGE REMOVED');
-      });
 
       /* -------------------------------------------------------------------
-       * 11. MULTI-PAGE PDF & IMAGE EXPORT ENGINE
+       * 11. EXPORT PIPELINE (PNG, JPG & MULTI-PAGE PDF VIA JSPDF)
        * ------------------------------------------------------------------- */
-      async function exportCollectionToPDF(collection) {
-        if (!collection || collection.pages.length === 0) return;
-
-        showToast('GENERATING PDF...');
-
-        try {
-          const JsPDFCtor = window.jspdf && window.jspdf.jsPDF;
-          if (!JsPDFCtor) {
-            throw new Error('jsPDF not loaded');
-          }
-
-          let pdf = null;
-
-          for (let i = 0; i < collection.pages.length; i++) {
-            const page = collection.pages[i];
-            const dims = await getImageDimensions(page.dataUrl);
-            const orientation = dims.width > dims.height ? 'l' : 'p';
-
-            const pageW = dims.width * 0.264583;
-            const pageH = dims.height * 0.264583;
-
-            if (i === 0) {
-              pdf = new JsPDFCtor({
-                orientation,
-                unit: 'mm',
-                format: [pageW, pageH],
-                compress: true
-              });
-            } else {
-              pdf.addPage([pageW, pageH], orientation);
-            }
-
-            pdf.addImage(page.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
-          }
-
-          const filename = `${sanitizeFilename(collection.name)}.pdf`;
-          pdf.save(filename);
-          showToast('PDF EXPORTED');
-        } catch (err) {
-          console.error('PDF generation failed:', err);
-          showToast('PDF EXPORT ERROR');
-        }
-      }
-
-      function downloadAllCollectionImages(collection) {
-        if (!collection || collection.pages.length === 0) return;
-        const safeName = sanitizeFilename(collection.name);
-
-        collection.pages.forEach((page, index) => {
-          setTimeout(() => {
-            triggerDownload(page.dataUrl, `${safeName}_page_${String(index + 1).padStart(2, '0')}.jpg`);
-          }, index * 180);
-        });
-
-        showToast(`DOWNLOADING ${collection.pages.length} ${collection.pages.length === 1 ? 'IMAGE' : 'IMAGES'}`);
-      }
-
-      async function downloadAllCollectionPngs(collection) {
-        if (!collection || collection.pages.length === 0) return;
-        const total = collection.pages.length;
-        showToast(`PREPARING ${total} ${total === 1 ? 'PNG' : 'PNGS'}...`);
-
-        for (let i = 0; i < total; i++) {
-          await exportPageAsPng(collection, i);
-          if (i < total - 1) {
-            await new Promise(resolve => setTimeout(resolve, 180));
-          }
-        }
-
-        showToast(`EXPORTED ${total} ${total === 1 ? 'PNG' : 'PNGS'}`);
-      }
-
-      function getImageDimensions(dataUrl) {
-        return new Promise((resolve) => {
-          const img = new Image();
-          img.onload = () => resolve({ width: img.naturalWidth || 900, height: img.naturalHeight || 1200 });
-          img.onerror = () => resolve({ width: 900, height: 1200 });
-          img.src = dataUrl;
-        });
+      function sanitizeFilename(name) {
+        return (name || 'MonoScan')
+          .trim()
+          .replace(/[^a-zA-Z0-9_-]+/g, '_')
+          .replace(/^_+|_+$/g, '') || 'MonoScan';
       }
 
       function triggerDownload(dataUrl, filename) {
-        const a = document.createElement('a');
-        a.href = dataUrl;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
       }
 
-      function sanitizeFilename(name) {
-        return (name || 'scan_collection')
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '_')
-          .replace(/^_+|_+$/g, '') || 'scan_collection';
+      function convertDataUrlToPng(jpegDataUrl) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement('canvas');
+            c.width = img.naturalWidth || img.width;
+            c.height = img.naturalHeight || img.height;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            resolve(c.toDataURL('image/png'));
+          };
+          img.onerror = () => resolve(jpegDataUrl);
+          img.src = jpegDataUrl;
+        });
       }
 
-      function escapeHtml(str) {
-        return String(str)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
+      function loadImageDimensions(dataUrl) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve({
+            width: img.naturalWidth || img.width || 1000,
+            height: img.naturalHeight || img.height || 1400
+          });
+          img.onerror = () => resolve({ width: 1000, height: 1400 });
+          img.src = dataUrl;
+        });
+      }
+
+      async function exportSinglePageToPDF(col, pageIndex) {
+        const page = col.pages[pageIndex];
+        if (!page) return;
+        const singlePageCol = {
+          name: `${col.name}_page_${String(pageIndex + 1).padStart(2, '0')}`,
+          pages: [page]
+        };
+        await exportCollectionToPDF(singlePageCol);
+      }
+
+      async function exportCollectionToPDF(col) {
+        if (!col || !col.pages || col.pages.length === 0) {
+          showToast('NO PAGES TO EXPORT');
+          return;
+        }
+
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          showToast('PDF LIBRARY LOADING...');
+          return;
+        }
+
+        showToast('GENERATING PDF...');
+        const { jsPDF } = window.jspdf;
+        let pdf = null;
+
+        for (let i = 0; i < col.pages.length; i++) {
+          const page = col.pages[i];
+          const dims = await loadImageDimensions(page.dataUrl);
+          const isLandscape = dims.width > dims.height;
+          const orientation = isLandscape ? 'l' : 'p';
+
+          if (i === 0) {
+            pdf = new jsPDF({
+              orientation,
+              unit: 'pt',
+              format: [dims.width, dims.height],
+              compress: true
+            });
+          } else {
+            pdf.addPage([dims.width, dims.height], orientation);
+          }
+
+          pdf.addImage(page.dataUrl, 'JPEG', 0, 0, dims.width, dims.height, undefined, 'FAST');
+        }
+
+        const filename = `${sanitizeFilename(col.name)}.pdf`;
+        pdf.save(filename);
+        showToast(`EXPORTED ${filename.toUpperCase()}`);
       }
 
       /* -------------------------------------------------------------------
        * 12. EVENT LISTENERS & INITIALIZATION
        * ------------------------------------------------------------------- */
-      async function createNewCollectionAndOpenCamera() {
+      newCollectionBtn.addEventListener('click', async () => {
         if (isCreatingCollection) return;
         isCreatingCollection = true;
-        newCollectionBtn.disabled = true;
-
         try {
           const newCol = {
             id: 'col_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -1859,42 +2253,12 @@
             createdAt: Date.now(),
             updatedAt: Date.now()
           };
-
           await saveCollectionToDB(newCol);
           activeCollectionId = newCol.id;
           switchView('camera');
-        } catch (err) {
-          console.error('Failed to create collection:', err);
-          showToast('ERROR CREATING COLLECTION');
         } finally {
           isCreatingCollection = false;
-          newCollectionBtn.disabled = false;
         }
-      }
-
-      newCollectionBtn.addEventListener('click', createNewCollectionAndOpenCamera);
-
-      shutterBtn.addEventListener('click', captureCurrentFrame);
-      simulatePageBtn.addEventListener('click', captureSimulatedDocumentPage);
-
-      lastPageThumbWrapper.addEventListener('click', () => {
-        const col = getActiveCollection();
-        if (!col || col.pages.length === 0) return;
-        openPageModal(col.pages.length - 1, { fromCamera: true });
-      });
-
-      fallbackFileInput.addEventListener('change', (e) => {
-        handleImportedFiles(e.target.files);
-        e.target.value = '';
-      });
-
-      cameraUploadInput.addEventListener('change', (e) => {
-        handleImportedFiles(e.target.files);
-        e.target.value = '';
-      });
-
-      doneCaptureBtn.addEventListener('click', () => {
-        switchView('review');
       });
 
       cancelCameraBtn.addEventListener('click', async () => {
@@ -1903,12 +2267,45 @@
           await deleteCollectionFromDB(col.id);
           activeCollectionId = null;
           switchView('home');
-        } else if (col && col.pages.length > 0) {
-          switchView('review');
         } else {
-          switchView('home');
+          switchView('review');
         }
       });
+
+      shutterBtn.addEventListener('click', handleShutterCapture);
+
+      lastPageThumbWrapper.addEventListener('click', () => {
+        const col = getActiveCollection();
+        if (!col || col.pages.length === 0) {
+          showToast('NO SCANNED PAGE YET');
+          return;
+        }
+        openPageModal(col.pages.length - 1, true);
+      });
+
+      doneCaptureBtn.addEventListener('click', async () => {
+        const col = getActiveCollection();
+        if (col && col.pages.length === 0) {
+          await deleteCollectionFromDB(col.id);
+          activeCollectionId = null;
+          switchView('home');
+          showToast('EMPTY COLLECTION DISCARDED');
+          return;
+        }
+        switchView('review');
+      });
+
+      cameraUploadInput.addEventListener('change', async (e) => {
+        await handleImportedFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      fallbackFileInput.addEventListener('change', async (e) => {
+        await handleImportedFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      simulatePageBtn.addEventListener('click', handleSimulateDocumentCapture);
 
       backToHomeBtn.addEventListener('click', () => {
         switchView('home');
@@ -1918,58 +2315,115 @@
         switchView('camera');
       });
 
-      reviewCollectionTitleInput.addEventListener('change', async (e) => {
+      reviewCollectionTitleInput.addEventListener('change', async () => {
         const col = getActiveCollection();
         if (!col) return;
-        const trimmed = e.target.value.trim();
-        if (trimmed) {
-          col.name = trimmed;
-          await saveCollectionToDB(col);
-          showToast('COLLECTION RENAMED');
-        } else {
-          e.target.value = col.name;
-        }
+        const trimmed = reviewCollectionTitleInput.value.trim();
+        col.name = trimmed || generateNextCollectionName();
+        reviewCollectionTitleInput.value = col.name;
+        await saveCollectionToDB(col);
+        showToast('COLLECTION RENAMED');
       });
 
-      exportPdfBtn.addEventListener('click', () => {
+      downloadAllPngBtn.addEventListener('click', async () => {
         const col = getActiveCollection();
-        if (col) exportCollectionToPDF(col);
+        if (!col || col.pages.length === 0) {
+          showToast('NO PAGES TO SAVE');
+          return;
+        }
+        const baseName = sanitizeFilename(col.name);
+        for (let i = 0; i < col.pages.length; i++) {
+          const pngUrl = await convertDataUrlToPng(col.pages[i].dataUrl);
+          const pageNum = String(i + 1).padStart(2, '0');
+          triggerDownload(pngUrl, `${baseName}_page_${pageNum}.png`);
+        }
+        showToast(`SAVED ${col.pages.length} PNG ${col.pages.length === 1 ? 'FILE' : 'FILES'}`);
       });
 
       downloadAllImagesBtn.addEventListener('click', () => {
         const col = getActiveCollection();
-        if (col) downloadAllCollectionImages(col);
-      });
-
-      downloadAllPngBtn.addEventListener('click', () => {
-        const col = getActiveCollection();
-        if (col) downloadAllCollectionPngs(col);
-      });
-
-      async function bootstrapApp() {
-        if (
-          'serviceWorker' in navigator &&
-          (window.isSecureContext || location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
-        ) {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        if (!col || col.pages.length === 0) {
+          showToast('NO PAGES TO SAVE');
+          return;
         }
+        const baseName = sanitizeFilename(col.name);
+        col.pages.forEach((page, idx) => {
+          const pageNum = String(idx + 1).padStart(2, '0');
+          triggerDownload(page.dataUrl, `${baseName}_page_${pageNum}.jpg`);
+        });
+        showToast(`SAVED ${col.pages.length} JPG ${col.pages.length === 1 ? 'FILE' : 'FILES'}`);
+      });
 
+      exportPdfBtn.addEventListener('click', async () => {
+        const col = getActiveCollection();
+        if (col) await exportCollectionToPDF(col);
+      });
+
+      closeModalBtn.addEventListener('click', closePageModal);
+
+      modalDownloadPngBtn.addEventListener('click', async () => {
+        const col = getActiveCollection();
+        if (!col || modalPageIndex < 0 || !col.pages[modalPageIndex]) return;
+        const baseName = sanitizeFilename(col.name);
+        const pageNum = String(modalPageIndex + 1).padStart(2, '0');
+        const pngUrl = await convertDataUrlToPng(col.pages[modalPageIndex].dataUrl);
+        triggerDownload(pngUrl, `${baseName}_page_${pageNum}.png`);
+        showToast('PNG DOWNLOADED');
+      });
+
+      modalDownloadBtn.addEventListener('click', () => {
+        const col = getActiveCollection();
+        if (!col || modalPageIndex < 0 || !col.pages[modalPageIndex]) return;
+        const baseName = sanitizeFilename(col.name);
+        const pageNum = String(modalPageIndex + 1).padStart(2, '0');
+        triggerDownload(col.pages[modalPageIndex].dataUrl, `${baseName}_page_${pageNum}.jpg`);
+        showToast('JPG DOWNLOADED');
+      });
+
+      modalExportPdfBtn.addEventListener('click', async () => {
+        const col = getActiveCollection();
+        if (!col || modalPageIndex < 0) return;
+        await exportSinglePageToPDF(col, modalPageIndex);
+      });
+
+      modalDeleteBtn.addEventListener('click', async () => {
+        const col = getActiveCollection();
+        if (!col || modalPageIndex < 0) return;
+        col.pages.splice(modalPageIndex, 1);
+        await saveCollectionToDB(col);
+        const fromCamera = modalOpenedFromCamera;
+        closePageModal();
+        if (fromCamera) {
+          updateCameraHUD();
+        } else {
+          renderReviewView();
+        }
+        showToast('PAGE DELETED');
+      });
+
+      window.addEventListener('resize', () => {
+        if (!cameraView.classList.contains('hidden')) {
+          renderCropOverlay();
+        }
+      });
+
+      // Boot sequence
+      async function initApp() {
         try {
           await initDatabase();
         } catch (err) {
-          console.warn('Falling back to localStorage / memory persistence:', err);
+          console.warn('Running with in-memory/localStorage fallback:', err);
         }
-
         await loadAllCollections();
         renderHomeView();
+
+        // Register PWA service worker safely when served over HTTPS or localhost
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
       }
 
-      if (document.readyState === 'loading') {
-        window.addEventListener('DOMContentLoaded', bootstrapApp, { once: true });
-      } else {
-        bootstrapApp();
-      }
-
+      initApp();
     })();
   </script>
 </body>
